@@ -44,10 +44,10 @@ def test_server_image_accepts_resolved_base_digest() -> None:
     assert "FROM ${IMMICH_BASE}:${IMMICH_VERSION}${IMMICH_BASE_DIGEST}" in text
 
 
-def test_data_image_avoids_redundant_package_and_chmod_layers() -> None:
-    """数据镜像应使用 Alpine 自带工具和 COPY --chmod，避免额外包与镜像层。"""
+def test_data_image_patches_runtime_security_packages() -> None:
+    """固定摘要不会自动获得 Alpine 安全回移，构建时必须升级运行时安全包。"""
     path = Path(__file__).resolve().parent.parent / "docker" / "geodata.Dockerfile"
     text = path.read_text(encoding="utf-8")
-    assert "apk add" not in text
+    assert "RUN apk upgrade --no-cache --no-progress libcrypto3 libssl3" in text
     assert "RUN chmod" not in text
     assert text.count("COPY --chmod=0755") == 2

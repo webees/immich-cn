@@ -4,6 +4,9 @@
 ARG BASE_IMAGE=public.ecr.aws/docker/library/alpine:3.24@sha256:3f4d6b32e26703c6082839234f43769d5046b3ac7c910033911d1e71d8cd630a
 FROM ${BASE_IMAGE}
 
+# 固定摘要不会随 Alpine 仓库的安全回移自动更新，构建时只升级运行时安全包。
+RUN apk upgrade --no-cache --no-progress libcrypto3 libssl3
+
 LABEL org.opencontainers.image.title="immich-cn geodata" \
       org.opencontainers.image.description="Immich 中文反向地理编码数据" \
       org.opencontainers.image.source="https://github.com/webees/immich-cn" \
