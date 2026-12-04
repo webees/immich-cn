@@ -2,14 +2,14 @@
   "objective": "把完全独立实现的 immich-cn 推进为 Immich 中国本地化最高标准：中文地名与检索、行政层级、港澳台及海外边界、全自动数据更新发布、可追溯回滚、GHCR 签名清理，以及极简代码和文档；连续 50 轮 clean 后按三态交付",
   "schema": 2,
   "clean_rounds_required": 50,
-  "round": 532,
+  "round": 533,
   "consecutive_clean": 0,
   "totals": {
-    "findings": 325,
+    "findings": 326,
     "clean_rounds": 196,
     "p0": 0,
     "p1": 37,
-    "p2": 236,
+    "p2": 237,
     "p3": 57
   },
   "status": "active",
@@ -5379,6 +5379,16 @@
       "severity": "P2",
       "evidence": "真实失败 run 46775706994 的 Trivy 扫描报告：固定 Alpine 摘要中的 libcrypto3/libssl3 3.5.9-r0 含 CVE-2026-124709，2 项 HIGH 导致自动数据更新失败。新增负向测试在修复前失败、修复后通过；构建时仅升级这两个运行时安全包，实际包版本升至 3.5.10-r0，Trivy 由 2 HIGH 降为 0 HIGH/0 CRITICAL。`make check` 593 passed、89.63% coverage；PR #372 四项必需检查全绿，squash 合并为 be38785。真实重跑 run 46794395568、发布与 Docker 冒烟均成功，issue #371 已关闭。",
       "pr": "https://github.com/webees/immich-cn/pull/372"
+    },
+    {
+      "round": 533,
+      "timestamp": "2026-12-04T16:55:00+08:00",
+      "focus": "数据镜像 BusyBox 安全回补",
+      "method": "M4 契约快照",
+      "verdict": "findings",
+      "severity": "P2",
+      "evidence": "真实失败 run 47042153104、47279707346 的 Trivy 报告显示：`docker/geodata.Dockerfile:8` 中的 BusyBox 1.37.0-r31 存在 CVE-2026-140044，涉及 busybox、busybox-binsh、ssl_client 共 3 项 HIGH，导致自动数据更新失败。新增 `tests/test_security.py` 契约在修复前失败、修复后通过；构建时升级至 1.37.0-r32。`make check` 593 passed、89.63% coverage；PR #375 四项必需检查全绿，squash 合并为 edd06fd。真实重跑 run 47303112363 全绿，Trivy TSV 为空、BusyBox 漏洞计数为 0，issue #374 已关闭。",
+      "pr": "https://github.com/webees/immich-cn/pull/375"
     }
   ],
   "residual_risks": [
@@ -5405,7 +5415,8 @@
     "第 528 轮用真实数据确认同省内 admin2 后缀唯一可恢复 34 个冲突代码，但仍有 5 个无可匹配后缀、以及跨省同名后缀保持未解析；这些地点继续使用地点名回退，需上游修正 admin1 映射才能自动恢复",
     "第 529 轮新增的派生一致性检查基于规范数据库的地点名称集合；若上游提供多个合法别名，仍需后续决定规范化规则，当前以允许的后缀裁剪和精确名称匹配为准",
     "第 531 轮只验证了 manifest.stats 缺失/非对象/JSON 损坏，未将 stats 各字段的值与规范 SQLite 的 dataset_meta 或表计数逐项交叉核对",
-    "第 532 轮在固定 Alpine 摘要上构建时从可变仓库升级 libcrypto3/libssl3；后续仍需持续扫描，并跟进其他 HIGH/CRITICAL 或基础镜像更新"
+    "第 532 轮在固定 Alpine 摘要上构建时从可变仓库升级 libcrypto3/libssl3；后续仍需持续扫描，并跟进其他 HIGH/CRITICAL 或基础镜像更新",
+    "第 533 轮将 BusyBox 与 OpenSSL 运行时包纳入构建时安全升级；其余固定摘要中的包仍依赖后续 Trivy 发现和持续回补"
   ],
   "totalsSuperseded": {
     "asOf": "2026-10-07",
