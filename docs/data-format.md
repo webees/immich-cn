@@ -86,7 +86,7 @@ immich-cn artifact resolve --manifest immich-cn-manifest-json-v1.json \
 | `providers` | 本次使用的提供方列表 |
 | `stats` | 规范层口径的各级记录数、去重与覆盖率统计 |
 | `index` | 中文名称索引规模 |
-| `adminEntries` | 行政层级条目数 |
+| `adminEntries` | 全局行政代码表中的四级条目数；清单顶层与 `stats.adminEntries` 必须一致，不等于规范 SQLite 的 `admin_areas` 行数 |
 | `config` | 构建配置快照 |
 | `sources` | 每个上游文件的 URL、SHA256、大小、ETag 与 Last-Modified |
 | `artifactSpecVersion` | 制品命名规范版本，当前为 `4` |
