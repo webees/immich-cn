@@ -981,7 +981,7 @@ def check_current_state_docs(paths: list[Path], errors: list[str]) -> None:
                 if match:
                     errors.append(
                         f"{path}:{number} 记录了日期化历史证据 {match.group(0)!r}；"
-                        "改为当前契约，并把时效性实测留在 Issue、PR 或 Release 证据中"
+                        "改为当前契约，并把时效性实测留在议题、PR 或发布证据中"
                     )
 
 
