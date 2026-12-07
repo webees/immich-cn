@@ -137,8 +137,8 @@ class CleanupPlan:
 class Inventory:
     """清理前真实读到的对象数量。
 
-    「0 待删除」必须能和「什么都没读到」区分开：2026-10-07 的 dry-run 只打印四行 0，
-    无法证明 Packages API 真的返回了版本列表。Inventory 把观察到的总数一并打印，
+    「0 待删除」必须能和「什么都没读到」区分开：只打印四行 0 无法证明 Packages API
+    真的返回了版本列表。Inventory 把观察到的总数一并打印，
     并在某个包读到空列表时直接失败（除非显式 --allow-empty-packages）。
     """
 

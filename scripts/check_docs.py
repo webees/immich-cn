@@ -93,6 +93,7 @@ PROCESS_OR_LEGAL_CLAIMS: dict[str, str] = {
 
 #: 文档只描述当前状态，不承载版本沿革、迁移过程或非现行名称。
 CURRENT_STATE_FORBIDDEN = ("旧", "历史", "此前", "曾经")
+ISO_DATE = re.compile(r"(?<!\d)20\d{2}-\d{2}-\d{2}(?!\d)")
 
 #: 独立性声明的锚点；README 与 licensing 都只保留项目声明，核查细节以 conventions 为唯一事实源。
 INDEPENDENCE_ANCHOR = "本项目按独立实现组织"
@@ -610,10 +611,9 @@ def check_numeric_contracts(errors: list[str]) -> None:
 def check_pattern_table(errors: list[str]) -> None:
     """README 的展示粒度表必须覆盖 `DEFAULT_PATTERNS` 的每一种 pattern。
 
-    2026-10-07 实测：默认构建发布 7 种粒度，但 README 表里只有 5 种，
-    `{admin_2} {admin_4}` 与 `{admin_3} {admin_4}` 对应的
-    `immich-cn-geodata-admin2-admin4-*.zip` / `admin3-admin4-*.zip` 已经躺在 Release
-    里，却没有任何文档入口——用户不读源码就不知道它们存在。
+    默认构建发布 7 种粒度；README 表若只列 5 种，`{admin_2} {admin_4}` 与
+    `{admin_3} {admin_4}` 对应的 `immich-cn-geodata-admin2-admin4-*.zip` /
+    `admin3-admin4-*.zip` 就没有文档入口，用户不读源码就不知道它们存在。
     """
     from immich_cn.settings import DEFAULT_PATTERNS
 
@@ -833,9 +833,8 @@ def check_security_policy_contract(errors: list[str]) -> None:
 def check_image_tag_examples(doc_files: list[Path], errors: list[str]) -> None:
     """文档里写死的 GHCR tag 必须符合真实发布形态。
 
-    2026-10-08 实测：镜像 tag 是 `3.3.0.1`（没有 `v` 前缀），Git Release tag 才是
-    `v3.3.0.1`。文档若把两者混写，用户复制命令会直接 `not found`，而这类错误没有
-    任何机械护栏能发现。
+    镜像 tag 是 `3.3.0.1`（没有 `v` 前缀），Git Release tag 才是 `v3.3.0.1`。
+    文档若把两者混写，用户复制命令会直接 `not found`，而这类错误没有机械护栏能发现。
     """
     checked = 0
     doc_text = "\n".join(path.read_text(encoding="utf-8") for path in doc_files)
@@ -976,6 +975,14 @@ def check_current_state_docs(paths: list[Path], errors: list[str]) -> None:
         for phrase in CURRENT_STATE_FORBIDDEN:
             if phrase in text:
                 errors.append(f"{path} 记录了非当前状态内容：{phrase!r}")
+        if path.suffix == ".md":
+            for number, line in enumerate(text.splitlines(), start=1):
+                match = ISO_DATE.search(line)
+                if match:
+                    errors.append(
+                        f"{path}:{number} 记录了日期化历史证据 {match.group(0)!r}；"
+                        "改为当前契约，并把时效性实测留在 Issue、PR 或 Release 证据中"
+                    )
 
 
 def check_independence_guidance(errors: list[str]) -> None:

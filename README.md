@@ -39,7 +39,7 @@
 | 阶段 | 行为 |
 |:--|:--|
 | 触发 | `每天北京时间 13:23`（UTC 05:23）定时执行，也支持手动 `workflow_dispatch` |
-| 存活性 | GitHub 的 `schedule` 可能延迟甚至整轮跳过（2026-10-06/07 实测只有一次 `schedule` 运行）；`monitor-update.yml` 每 6 小时检查 `Auto Data Update` 的新鲜度，超过 30 小时没有触发、运行停住、最近一次失败或长期没有成功时创建带 `automation` 标签的议题，恢复后自动评论并关闭 |
+| 存活性 | GitHub 的 `schedule` 可能延迟甚至整轮跳过；`monitor-update.yml` 每 6 小时检查 `Auto Data Update` 的新鲜度，超过 30 小时没有触发、运行停住、最近一次失败或长期没有成功时创建带 `automation` 标签的议题，恢复后自动评论并关闭 |
 | 上游校验 | 用 `ETag` / `Last-Modified` 条件请求校验 GeoNames、Natural Earth、i18n-iso-countries；未变化时返回 **304，不传输正文** |
 | 更新检测 | 用「来源文件 SHA256 + 构建配置 + 发布器修订」计算发布指纹，与上一次发布对比；无变化则跳过发布，避免无意义的版本与重复导入 |
 | 构建 | 重新生成四级行政层级、汉化 `cities500`、导出 7 种展示粒度 × 完整/默认共 14 个地理数据变体与规范数据集 |
@@ -140,7 +140,7 @@ immich-cn all
 
 需要把 Immich 放在国内 CDN 或反向代理后面时，可以使用 [examples/compose.acceleration.yml](examples/compose.acceleration.yml) 和 [examples/nginx/immich-cn.conf](examples/nginx/immich-cn.conf)。该示例只对 `/_app/immutable/*` 开启长期缓存，HTML、API、原始照片与视频默认绕过，避免把私有内容写进公共缓存。
 
-jsDelivr 等免费 CDN 只作为 GitHub 分支、标签或提交中静态文件的**可选**通道；它不能直接代理 GitHub 发布资产，也不保证中国大陆线路质量。完整缓存矩阵、jsDelivr 实测边界、地图同源加速与校验命令见 [中国本地化与加速](docs/china.md)。
+jsDelivr 等免费 CDN 只作为 GitHub 分支、标签或提交中静态文件的**可选**通道；它不能直接代理 GitHub 发布资产，也不保证中国大陆线路质量。完整缓存矩阵、jsDelivr 边界、地图同源加速与校验命令见 [中国本地化与加速](docs/china.md)。
 
 默认 CDN 基址使用中国加速候选 `cdn.jsdmirror.com`，可用 `IMMICH_CN_JSDELIVR_BASE` 或 `scripts/jsdelivr_url.py --base` 改为用户信任的端点；第三方镜像源必须验证 TLS 与 SHA256，不能视为官方回源。
 

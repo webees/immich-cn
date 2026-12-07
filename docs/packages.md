@@ -18,7 +18,7 @@ GHCR 中有两个容器包，它们不是重复镜像，也不是可互换别名
 | `ghcr.dockerproxy.net` | `ghcr.dockerproxy.net/` | 可选回退 |
 | `ghcr.io` | `ghcr.io/` | 官方源，最终回退与摘要基准 |
 
-Compose 示例通过 `IMMICH_CN_GHCR_MIRROR` 选择前缀。2026-10-07 对两个包的 `latest` 做了清单对比，三个镜像源与 `ghcr.io` 返回相同摘要；这不构成长期可用性或安全性保证。生产环境仍应从官方源确认摘要，再把镜像源当作同一摘要的传输通道。
+Compose 示例通过 `IMMICH_CN_GHCR_MIRROR` 选择前缀。第三方镜像源可能返回与 `ghcr.io` 相同的摘要，但这不构成长期可用性或安全性保证。生产环境仍应从官方源确认摘要，再把镜像源当作同一摘要的传输通道。
 
 ## 镜像差异
 
@@ -35,7 +35,7 @@ Compose 示例通过 `IMMICH_CN_GHCR_MIRROR` 选择前缀。2026-10-07 对两个
 - `docker image ls` 显示的是本地解压后的近似大小；
 - 镜像仓库实际传输的是压缩层，`docker buildx imagetools inspect` 或镜像仓库的清单才能看到拉取体积。
 
-以 2026-10-07 的发布为例，数据镜像 `immich-cn` 本地显示约 111 MB，但其 amd64 压缩层合计约 29.6 MB；最大固定成本是地理数据与运行时粒度表，不是入口脚本或基础系统。`immich-cn-server` 本地约 1.63 GB，主要来自上游 Immich 服务端基础镜像；本项目新增的数据层只占其中很小一部分。
+数据镜像 `immich-cn` 的固定成本主要是地理数据与运行时粒度表，不是入口脚本或基础系统；它的压缩层明显小于本地解压后的大小。`immich-cn-server` 的体积主要来自上游 Immich 服务端基础镜像，本项目新增的数据层只占其中很小一部分。
 
 当前针对尺寸的约束：
 
@@ -65,7 +65,7 @@ Compose 示例通过 `IMMICH_CN_GHCR_MIRROR` 选择前缀。2026-10-07 对两个
 | `immich-cn-server` | `sha-<短提交>` | 对应控制面代码提交 |
 | `immich-cn-server` | `<X.Y.Z.N>` | 发布工作流创建的 Immich 对齐版本标签 |
 
-镜像的版本标签**不带 `v` 前缀**。2026-10-08 实测：`3.3.0.1` 可解析，同名的带 `v` 前缀标签返回 `not found`。四段式版本标签只由 `Release` 工作流推送，工作流成功前该标签并不存在，拉取前先用 `docker buildx imagetools inspect` 确认；当前可拉取的是 `latest`、当日 `YYYY-MM-DD`、`sha-<短提交>` 与已发布的四段式版本标签。生产环境应固定到 Git 提交 SHA 或完整摘要；日期标签只用于当日跟踪。
+镜像的版本标签**不带 `v` 前缀**：GHCR 引用使用 `3.3.0.1`，Git 发布标签使用 `v3.3.0.1`。四段式版本标签只由发布工作流推送，工作流成功前该标签并不存在，拉取前先用 `docker buildx imagetools inspect` 确认；当前可拉取的是 `latest`、当日 `YYYY-MM-DD`、`sha-<短提交>` 与已发布的四段式版本标签。生产环境应固定到 Git 提交 SHA 或完整摘要；日期标签只用于当日跟踪。
 
 ```bash
 # 四段式版本标签：Release 工作流推送后才存在（本项目当前版本为 3.3.0.1）

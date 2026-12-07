@@ -439,9 +439,8 @@ def _check_cities500(
         )
     )
     # 阈值检查允许少量缺失（可用 --min-cn-ratio 调整），但打包阶段对 CN/HK/TW/MO 是
-    # 零容忍：有一条展示名不含中文就拒绝发布。verify 必须给出同样的结论，否则
-    # 「少数地名变英文」这类回归会在验证阶段假通过——实测把 1 条 HK 改成 Central
-    # 时 hk 阈值检查仍报 99.7% PASS。
+    # 零容忍：有一条展示名不含中文就拒绝发布。verify 必须给出同样的结论，否则单条
+    # 地名变英文的回归仍可能通过比例阈值。
     gaps = {code: region[0] - region[1] for code, region in strict_regions.items() if region[0]}
     detail = "；".join(
         f"{code} {strict_regions[code][0]} 条" + ("" if gap == 0 else f"缺 {gap}") for code, gap in gaps.items()

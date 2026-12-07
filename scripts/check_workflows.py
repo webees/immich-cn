@@ -253,10 +253,9 @@ def check_snapshot_immutability(path: Path, workflow: dict[str, Any], errors: li
 def check_ghcr_package_names(path: Path, workflow: dict[str, Any], errors: list[str]) -> None:
     """发布路径只能使用两个 canonical GHCR 包名。
 
-    2026-10-07 实测：把 `_build-data.yml` 里 18 处 `ghcr.io/${GITHUB_REPOSITORY}`
-    改成 `...-typo` 之后，`check_workflows`、`actionlint` 与冒烟构建全部通过——因为
-    冒烟用本地镜像名，永远不会碰 GHCR。错误包名只会在真实发布时才暴露，或者更糟：
-    静默发布到另一个包。
+    把 `_build-data.yml` 里的 `ghcr.io/${GITHUB_REPOSITORY}` 改成 `...-typo` 后，
+    `check_workflows`、`actionlint` 与冒烟构建都会通过，因为冒烟使用本地镜像名，
+    永远不会碰 GHCR。错误包名只会在真实发布时暴露，或者静默发布到另一个包。
     """
     del workflow
     text = path.read_text(encoding="utf-8")
