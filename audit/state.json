@@ -2,18 +2,18 @@
   "objective": "把完全独立实现的 immich-cn 推进为 Immich 中国本地化最高标准：中文地名与检索、行政层级、港澳台及海外边界、全自动数据更新发布、可追溯回滚、GHCR 签名清理，以及极简代码和文档；连续 50 轮 clean 后按三态交付",
   "schema": 2,
   "clean_rounds_required": 50,
-  "round": 533,
+  "round": 534,
   "consecutive_clean": 0,
   "totals": {
-    "findings": 326,
+    "findings": 327,
     "clean_rounds": 196,
     "p0": 0,
     "p1": 37,
-    "p2": 237,
+    "p2": 238,
     "p3": 57
   },
   "status": "active",
-  "last_method": "M3 负向制品实验",
+  "last_method": "M4 契约快照",
   "focus_rotation": [
     "测试有效性（断言能否失败、覆盖是否真实）",
     "校验与阈值（恒真检查、阈值误判、边界翻转）",
@@ -5389,6 +5389,16 @@
       "severity": "P2",
       "evidence": "真实失败 run 47042153104、47279707346 的 Trivy 报告显示：`docker/geodata.Dockerfile:8` 中的 BusyBox 1.37.0-r31 存在 CVE-2026-140044，涉及 busybox、busybox-binsh、ssl_client 共 3 项 HIGH，导致自动数据更新失败。新增 `tests/test_security.py` 契约在修复前失败、修复后通过；构建时升级至 1.37.0-r32。`make check` 593 passed、89.63% coverage；PR #375 四项必需检查全绿，squash 合并为 edd06fd。真实重跑 run 47303112363 全绿，Trivy TSV 为空、BusyBox 漏洞计数为 0，issue #374 已关闭。",
       "pr": "https://github.com/webees/immich-cn/pull/375"
+    },
+    {
+      "round": 534,
+      "timestamp": "2026-12-08T02:48:05+08:00",
+      "focus": "文档日期证据规则与检查器一致性",
+      "method": "M4 契约快照",
+      "verdict": "findings",
+      "severity": "P2",
+      "evidence": "`docs/conventions.md:71` 允许「已验证事实」写日期，而 `scripts/check_docs.py` 拒绝正文 ISO 日期；按约定撰写必然触发必需检查。负向实验：在 `docs/operations.md` 按旧规则加入「已验证事实：2026-10-07 …」后 `check_docs.py` exit 1（期望按约定可通过、实际失败）。修复后约定与检查器一致：已验证事实不带日期，时效性实测只进议题、PR 或发布证据，具体日期只保留在 ADR 的日期字段；`make check` 594 passed、89.63% coverage；PR #377 四项必需检查全绿，squash 合并为 3eaa692。",
+      "pr": "https://github.com/webees/immich-cn/pull/377"
     }
   ],
   "residual_risks": [
@@ -5416,7 +5426,8 @@
     "第 529 轮新增的派生一致性检查基于规范数据库的地点名称集合；若上游提供多个合法别名，仍需后续决定规范化规则，当前以允许的后缀裁剪和精确名称匹配为准",
     "第 531 轮只验证了 manifest.stats 缺失/非对象/JSON 损坏，未将 stats 各字段的值与规范 SQLite 的 dataset_meta 或表计数逐项交叉核对",
     "第 532 轮在固定 Alpine 摘要上构建时从可变仓库升级 libcrypto3/libssl3；后续仍需持续扫描，并跟进其他 HIGH/CRITICAL 或基础镜像更新",
-    "第 533 轮将 BusyBox 与 OpenSSL 运行时包纳入构建时安全升级；其余固定摘要中的包仍依赖后续 Trivy 发现和持续回补"
+    "第 533 轮将 BusyBox 与 OpenSSL 运行时包纳入构建时安全升级；其余固定摘要中的包仍依赖后续 Trivy 发现和持续回补",
+    "第 534 轮未把 docs/adr 纳入 DOC_GLOBS：ADR 的日期字段按决策记录保留，但其链接、环境变量与命令仍不受 check_docs 覆盖"
   ],
   "totalsSuperseded": {
     "asOf": "2026-10-07",
