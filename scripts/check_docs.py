@@ -39,7 +39,7 @@ BUILD_ONLY = {
 }
 
 #: 参与契约检查的文档（含贡献指南与安全策略，它们同样会引用路径与命令）
-DOC_GLOBS = ("README.md", "docs/*.md", "CONTRIBUTING.md", "SECURITY.md", ".github/*.md")
+DOC_GLOBS = ("README.md", "docs/*.md", "docs/adr/*.md", "CONTRIBUTING.md", "SECURITY.md", ".github/*.md")
 #: 同样会被渲染成 Markdown 的附加文件：Release 说明、Issue 模板、示例注释。
 RENDER_EXTRA_GLOBS = (
     ".github/*.md",
@@ -94,6 +94,7 @@ PROCESS_OR_LEGAL_CLAIMS: dict[str, str] = {
 #: 文档只描述当前状态，不承载版本沿革、迁移过程或非现行名称。
 CURRENT_STATE_FORBIDDEN = ("旧", "历史", "此前", "曾经")
 ISO_DATE = re.compile(r"(?<!\d)20\d{2}-\d{2}-\d{2}(?!\d)")
+ADR_DATE_LINE = re.compile(r"^- 日期：\d{4}-\d{2}-\d{2}$")
 
 #: 独立性声明的锚点；README 与 licensing 都只保留项目声明，核查细节以 conventions 为唯一事实源。
 INDEPENDENCE_ANCHOR = "本项目按独立实现组织"
@@ -977,6 +978,8 @@ def check_current_state_docs(paths: list[Path], errors: list[str]) -> None:
                 errors.append(f"{path} 记录了非当前状态内容：{phrase!r}")
         if path.suffix == ".md":
             for number, line in enumerate(text.splitlines(), start=1):
+                if path.parent.name == "adr" and ADR_DATE_LINE.match(line.strip()):
+                    continue
                 match = ISO_DATE.search(line)
                 if match:
                     errors.append(
