@@ -214,8 +214,8 @@ def check_zips(dist: Path, errors: list[str]) -> int:
                 else:
                     if "MIT License" not in license_text or "Copyright" not in license_text:
                         errors.append(f"{path.name} 的 LICENSE 不是完整的 MIT 版权声明")
-                # 语言包必须被裁剪过：旧版 Immich 只读 langs/en.json，把整套语言包塞进
-                # 制品会白白放大体积（2026-10-06 的发布里曾含 73 个语言文件）。
+                # 语言包必须被裁剪过：只保留 Immich 实际读取的 langs/en.json 与 LICENSE，
+                # 否则整套语言目录会白白放大制品体积。
                 members = set(archive.namelist())
                 if "langs/en.json" not in members:
                     errors.append(f"{path.name} 缺少 langs/en.json")

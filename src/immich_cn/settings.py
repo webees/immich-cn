@@ -70,8 +70,8 @@ DEFAULT_EXTRA_COUNTRIES: tuple[str, ...] = ("CN", "HK", "TW", "MO", "JP")
 #: 默认收录人口下限；完整变体对低于该下限的记录保留 GeoNames 原名（见 docs/architecture.md）。
 DEFAULT_MIN_POPULATION = 100
 
-#: 归档压缩级别，供数据集、地理数据包与压缩表统一使用。对 44.8 MiB 的 cities500 片段实测：
-#: 级别 1 省约 8 s CPU 但制品大约 16%，用户每天多下载约 88 MB；级别 9 只小 1.6% 却慢 39%。
+#: 归档压缩级别，供数据集、地理数据包与压缩表统一使用。级别 6 在 CPU、下载体积与兼容性
+#: 之间取平衡；更低级别更快但制品明显更大，更高级别的体积收益有限且更慢。
 ARCHIVE_COMPRESS_LEVEL = 6
 
 #: 需要"直辖市细化到区"的特殊二级行政代码，非 full 模式下也会保留。

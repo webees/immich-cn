@@ -1,6 +1,6 @@
 # Immich 集成契约
 
-本文记录 `immich-cn` 对 Immich 上游的实际依赖、可配置点、包装层边界，以及不能在本项目中安全解决的问题。核验基线为 2026-10-07 的上游源码，以及本仓库声明的 Immich 版本边界。
+本文记录 `immich-cn` 对 Immich 上游的实际依赖、可配置点、包装层边界，以及不能在本项目中安全解决的问题。契约以本仓库声明的 Immich 版本边界和上游公开源码为依据。
 
 ## 集成类别
 
@@ -68,7 +68,7 @@ OR f_unaccent("alternateNames") %>> f_unaccent($1)
 
 这四个字段分别来自 `cities500.txt` 第 1 列、`admin2Codes.txt`、`admin1CodesASCII.txt` 与 `cities500.txt` 第 3 列。因此中文检索同时依赖展示名、行政层级中文名与别名列，三者任一缺失都会让对应查询无结果。
 
-`%>>` 与 `LIKE` 的召回并不等价：以 2026-10-07 的制品实测，`name = '苏州市'` 时 `name LIKE '苏州市%'` 为真，但 `name %>> '苏州'` 为假（严格词相似度 0.4 低于默认阈值 0.5），此时查询能命中只是因为别名列里存在独立的 `苏州` 词元。完整服务栈冒烟因此直接执行上面的谓词，并断言 `苏州市`、`苏州`、`Suzhou`、`蘇州`、`昆山` 都至少有 1 条命中，而不是用 `LIKE` 代替。
+`%>>` 与 `LIKE` 的召回并不等价：当 `name = '苏州市'` 时，`name LIKE '苏州市%'` 为真，但 `name %>> '苏州'` 为假（严格词相似度 0.4 低于默认阈值 0.5），此时查询能命中只是因为别名列里存在独立的 `苏州` 词元。完整服务栈冒烟因此直接执行上面的谓词，并断言 `苏州市`、`苏州`、`Suzhou`、`蘇州`、`昆山` 都至少有 1 条命中，而不是用 `LIKE` 代替。
 
 ## 配置变量
 
@@ -90,7 +90,7 @@ OR f_unaccent("alternateNames") %>> f_unaccent($1)
 
 ## 界面语言
 
-2026-10-08 实测：Immich `release` 线为 v3.3.0；v3.2.4 与 v3.3.0 都已内置 [zh_Hans.json](https://github.com/immich-app/immich/blob/v3.3.0/i18n/zh_Hans.json) 与 [zh_Hant.json](https://github.com/immich-app/immich/blob/v3.3.0/i18n/zh_Hant.json)。Web 端还会把浏览器语言别名映射到内置语言标识：`zh-CN` / `zh-SG` → `zh-Hans`，`zh-TW` / `zh-HK` / `zh-MO` → `zh-Hant`。用户可在**用户设置 → 应用设置 → 语言**中选择语言；这是按用户保存的偏好，上游没有提供统一强制所有用户的服务端环境变量。
+Immich v3.2.4 与 v3.3.0 都已内置 [zh_Hans.json](https://github.com/immich-app/immich/blob/v3.3.0/i18n/zh_Hans.json) 与 [zh_Hant.json](https://github.com/immich-app/immich/blob/v3.3.0/i18n/zh_Hant.json)。Web 端还会把浏览器语言别名映射到内置语言标识：`zh-CN` / `zh-SG` → `zh-Hans`，`zh-TW` / `zh-HK` / `zh-MO` → `zh-Hant`。用户可在**用户设置 → 应用设置 → 语言**中选择语言；这是按用户保存的偏好，上游没有提供统一强制所有用户的服务端环境变量。
 
 本项目不维护 Immich 界面翻译分支，也不通过字符串替换修改前端产物。中文地名、检索与反向地理编码数据同界面语言是两套独立契约：前者由本项目提供，后者由 Immich 上游与用户设置决定。
 

@@ -552,8 +552,8 @@ def test_check_docs_requires_current_release_locale_boundary(repo_copy: Path) ->
     integration = repo_copy / "docs" / "immich-integration.md"
     mutate(
         integration,
-        "2026-10-08 实测：Immich `release` 线为 v3.3.0；v3.2.4 与 v3.3.0 都已内置",
-        "2026-10-08 实测：Immich `release` 线为 v3.3.0；v3.3.0 已内置",
+        "Immich v3.2.4 与 v3.3.0 都已内置",
+        "Immich v3.3.0 已内置",
     )
     result = run_checker(repo_copy, "check_docs.py")
     assert result.returncode == 1
@@ -1004,6 +1004,15 @@ def test_check_docs_rejects_process_claims(repo_copy: Path) -> None:
     result = run_checker(repo_copy, "check_docs.py")
     assert result.returncode == 1
     assert "不可验证或越界声明" in result.stdout
+
+
+def test_check_docs_rejects_dated_evidence(repo_copy: Path) -> None:
+    """文档只记录当前契约；日期化的实测结论会过期并变成维护垃圾。"""
+    readme = repo_copy / "README.md"
+    mutate(readme, "## 快速开始", "2026-10-07实测：某个镜像源返回了预期结果。\n\n## 快速开始")
+    result = run_checker(repo_copy, "check_docs.py")
+    assert result.returncode == 1
+    assert "日期化历史证据" in result.stdout
 
 
 def test_check_docs_rejects_legal_conclusions(repo_copy: Path) -> None:

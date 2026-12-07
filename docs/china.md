@@ -82,7 +82,7 @@ Nginx 示例按 Immich 上游建议设置 `proxy_request_buffering off`、`clien
 
 jsDelivr 只作为 GitHub 分支、标签或提交中静态文件的**可选**通道，适合 README、文档与小型配置；它不是数据发布依赖，也不承诺中国大陆线路质量。项目提供的 [jsdelivr_url.py](../scripts/jsdelivr_url.py) 默认使用 `cdn.jsdmirror.com`，可用 `--base` 或 `IMMICH_CN_JSDELIVR_BASE` 替换。
 
-2026-10-07 实测：`cdn.jsdmirror.com`、`cdn.jsdmirror.cn`、`jsd.onmicrosoft.cn`、`cdn.jsdelivr.net`、`gcore.jsdelivr.net`、`fastly.jsdelivr.net` 对主分支的 README 文件返回 `200`；`cdn.jsdelivr.us` 返回 `302`；`jsd.cdn.zzko.cn` 证书已过期，不纳入默认回退；`test.jsdelivr.us` 未验证。分支与提交路径缓存时间较短，生产引用应固定到提交 SHA 或语义化标签。
+第三方端点会随证书、跳转策略和线路状态变化；默认仅使用 `cdn.jsdmirror.com`，其他端点在使用前必须验证 HTTPS 证书、返回码与内容。分支与提交路径缓存时间较短，生产引用应固定到提交 SHA 或语义化标签。
 
 **jsDelivr 不能代理 GitHub 发布资产**：`immich-cn-geodata-admin2-default-v1.zip` 与 `immich-cn-manifest-json-v1.json` 通过 jsDelivr 请求均返回 `404`，因此发布资产不能写成 jsDelivr 地址。第三方镜像源不是可信回源，必须使用 HTTPS、固定到提交 SHA，并在下载后用 SHA256 校验。
 
