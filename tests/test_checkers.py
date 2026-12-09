@@ -441,6 +441,15 @@ def test_check_docs_requires_manifest_stats_scope(repo_copy: Path) -> None:
     assert "未说明 stats 口径" in result.stdout
 
 
+def test_check_docs_requires_admin_entries_scope(repo_copy: Path) -> None:
+    """adminEntries 与 admin_areas 口径不同，文档缺少边界时必须被报出。"""
+    spec = repo_copy / "docs" / "data-format.md"
+    mutate(spec, "不等于规范 SQLite 的 `admin_areas` 行数", "是行政层级条目数")
+    result = run_checker(repo_copy, "check_docs.py")
+    assert result.returncode == 1
+    assert "未说明 adminEntries" in result.stdout
+
+
 def test_check_docs_requires_drop_split_documentation(repo_copy: Path) -> None:
     """丢弃计数必须分段说明，否则合并后的数字会被误读为单一阶段的丢弃量。"""
     spec = repo_copy / "docs" / "data-format.md"
@@ -2305,10 +2314,12 @@ def _make_dist(root: Path) -> Path:
     lines = "\t".join(fields) + "\n"
     geodata_default = dist / "immich-cn-geodata-admin2-default-v1.zip"
     geodata_full = dist / "immich-cn-geodata-admin2-full-v1.zip"
+    admin_entries = {"admin1": 1, "admin2": 1, "admin3": 0, "admin4": 0}
+    stats = {"adminEntries": admin_entries}
     for name in (geodata_default.name, geodata_full.name):
         with zipfile.ZipFile(dist / name, "w") as archive:
             archive.writestr("geodata/cities500.txt", lines)
-            archive.writestr("geodata/build-info.json", json.dumps({"stats": {}}))
+            archive.writestr("geodata/build-info.json", json.dumps({"stats": stats}))
             archive.writestr("geodata/NOTICE.txt", "GeoNames CC BY 4.0\n")
             archive.writestr("geodata/admin1CodesASCII.txt", "CN.22\t北京市\t北京市\t1816670\n")
             archive.writestr("geodata/admin2Codes.txt", "CN.22.11876380\t北京市\t北京市\t11876380\n")
@@ -2415,7 +2426,8 @@ def _make_dist(root: Path) -> Path:
                 "assets": assets,
                 "patternsTable": patterns.name,
                 "dataset": {"file": dataset.name},
-                "stats": {},
+                "adminEntries": admin_entries,
+                "stats": stats,
             },
             ensure_ascii=False,
         ),
@@ -2497,6 +2509,19 @@ def test_check_artifacts_manifest_assets_cover_artifacts(tmp_path: Path) -> None
     errors: list[str] = []
     check_artifacts.check_manifest(dist, errors)
     assert any("artifacts 未出现在 assets" in error for error in errors), errors
+
+
+def test_check_artifacts_rejects_admin_entries_drift(tmp_path: Path) -> None:
+    """顶层 adminEntries 与 stats.adminEntries 是同一事实的两处投影，漂移必须失败。"""
+    dist = _make_dist(tmp_path)
+    manifest_path = dist / "immich-cn-manifest-json-v1.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["adminEntries"]["admin1"] = 2
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+
+    errors: list[str] = []
+    check_artifacts.check_manifest(dist, errors)
+    assert any("adminEntries" in error for error in errors), errors
 
 
 def test_check_artifacts_manifest_stats_must_match_geodata(tmp_path: Path) -> None:

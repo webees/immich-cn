@@ -1181,6 +1181,8 @@ def check_manifest_stats_scope(errors: list[str]) -> None:
         errors.append(
             f"{path} 未说明 stats 口径，缺少：{'、'.join(missing)}（stats 是规范层 full 口径，不等于某个 zip 的行数）"
         )
+    if not re.search(r"`adminEntries`[^。\n]*不等于[^。\n]*`admin_areas`", doc):
+        errors.append(f"{path} 未说明 adminEntries 是全局行政代码表条目数，不等于 admin_areas 表行数")
 
 
 def check_cjk_soft_breaks(doc_files: list[Path], errors: list[str]) -> None:

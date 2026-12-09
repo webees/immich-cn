@@ -29,6 +29,7 @@ GEO_COLUMNS = 19
 MAX_ARCHIVE_UNCOMPRESSED_BYTES = 2 * 1024**3
 MAX_ENTRY_UNCOMPRESSED_BYTES = 1024**3
 MAX_COMPRESSION_RATIO = 200
+ADMIN_LEVELS = ("admin1", "admin2", "admin3", "admin4")
 
 #: 同一次校验里，每个制品会被 manifest.artifacts、manifest.assets 与 checksums 各引用一次。
 #: 真实 dist（615 MB）因此被重复读取约 2.9 遍（合计 1.77 GB）。按
@@ -39,6 +40,24 @@ _DIGEST_CACHE: dict[tuple[Path, int, int, int], str] = {}
 
 def _is_sha256(value: object) -> bool:
     return isinstance(value, str) and len(value) == 64 and all(character in "0123456789abcdef" for character in value)
+
+
+def _check_admin_entries(manifest: dict[str, object], errors: list[str]) -> None:
+    """顶层 adminEntries 与 stats.adminEntries 必须表达同一组四级计数。"""
+    top = manifest.get("adminEntries")
+    stats = manifest.get("stats")
+    nested = stats.get("adminEntries") if isinstance(stats, dict) else None
+    if not isinstance(top, dict):
+        errors.append(f"{MANIFEST_FILE} 缺少对象类型的 adminEntries")
+        return
+    if set(top) != set(ADMIN_LEVELS):
+        errors.append(f"{MANIFEST_FILE} 的 adminEntries 必须包含 admin1/admin2/admin3/admin4")
+    if any(not isinstance(value, int) or isinstance(value, bool) or value < 0 for value in top.values()):
+        errors.append(f"{MANIFEST_FILE} 的 adminEntries 计数必须是非负整数")
+    if not isinstance(nested, dict):
+        errors.append(f"{MANIFEST_FILE} 缺少对象类型的 stats.adminEntries")
+    elif top != nested:
+        errors.append(f"{MANIFEST_FILE} 的 adminEntries 与 stats.adminEntries 不一致")
 
 
 def sha256_file(path: Path) -> str:
@@ -122,6 +141,7 @@ def check_manifest(dist: Path, errors: list[str]) -> None:
     dataset = manifest.get("dataset")
     if not isinstance(dataset, dict) or dataset.get("file") != DATASET_FILE:
         errors.append(f"{MANIFEST_FILE} 的 dataset.file 不是 {DATASET_FILE}")
+    _check_admin_entries(manifest, errors)
 
 
 def check_published_stats(dist: Path, errors: list[str]) -> None:
