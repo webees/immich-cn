@@ -2,18 +2,18 @@
   "objective": "把完全独立实现的 immich-cn 推进为 Immich 中国本地化最高标准：中文地名与检索、行政层级、港澳台及海外边界、全自动数据更新发布、可追溯回滚、GHCR 签名清理，以及极简代码和文档；连续 50 轮 clean 后按三态交付",
   "schema": 2,
   "clean_rounds_required": 50,
-  "round": 535,
+  "round": 536,
   "consecutive_clean": 0,
   "totals": {
-    "findings": 328,
+    "findings": 329,
     "clean_rounds": 196,
     "p0": 0,
     "p1": 37,
-    "p2": 239,
+    "p2": 240,
     "p3": 57
   },
   "status": "active",
-  "last_method": "M4 契约快照",
+  "last_method": "M3 负向制品实验",
   "focus_rotation": [
     "测试有效性（断言能否失败、覆盖是否真实）",
     "校验与阈值（恒真检查、阈值误判、边界翻转）",
@@ -5409,6 +5409,16 @@
       "severity": "P2",
       "evidence": "`scripts/check_docs.py` 的 `DOC_GLOBS` 未包含 `docs/adr/*.md`；在 ADR 注入 `[缺失文档](missing-adr-target.md)` 后修复前 `check_docs.py` exit 0（期望报错、实际漏检）。修复将 ADR 纳入文档契约，链接/路径/资产名等检查生效；只精确豁免 `- 日期：YYYY-MM-DD` 决策字段，正文日期化实测仍拒绝。新增两个回归用例；`make check` 596 passed、89.63% coverage（18 个文档）；PR #378 四项必需检查全绿，squash 合并为 f5db7a0。",
       "pr": "https://github.com/webees/immich-cn/pull/378"
+    },
+    {
+      "round": 536,
+      "timestamp": "2026-12-09T10:08:18+08:00",
+      "focus": "清单重复字段一致性与口径文档",
+      "method": "M3 负向制品实验",
+      "verdict": "findings",
+      "severity": "P2",
+      "evidence": "`scripts/check_artifacts.py:45` 原先未校验 manifest 顶层 `adminEntries` 与 `stats.adminEntries` 是同一事实的两处投影；把 admin1 从 1 改为 2 后修复前检查返回 `AssertionError: []`（期望报错、实际漏检），修复后明确报 `adminEntries 与 stats.adminEntries 不一致`。真实 `data-2026-12-06` 的 adminEntries 为 3865/47944/4331/7924，而规范 SQLite 的 admin_areas 行为 3803/33964/57603/36609，故在 `docs/data-format.md:89` 固定两者口径不同，并由 `scripts/check_docs.py:1184` 防止文档退化。新增制品与文档负向测试；`make check` 598 passed、89.63% coverage；PR #379 四项必需检查全绿，squash 合并为 98d85c6。",
+      "pr": "https://github.com/webees/immich-cn/pull/379"
     }
   ],
   "residual_risks": [
@@ -5437,7 +5447,8 @@
     "第 531 轮只验证了 manifest.stats 缺失/非对象/JSON 损坏，未将 stats 各字段的值与规范 SQLite 的 dataset_meta 或表计数逐项交叉核对",
     "第 532 轮在固定 Alpine 摘要上构建时从可变仓库升级 libcrypto3/libssl3；后续仍需持续扫描，并跟进其他 HIGH/CRITICAL 或基础镜像更新",
     "第 533 轮将 BusyBox 与 OpenSSL 运行时包纳入构建时安全升级；其余固定摘要中的包仍依赖后续 Trivy 发现和持续回补",
-    "第 535 轮让 ADR 受文档契约检查，但 `- 日期：YYYY-MM-DD` 的豁免依赖固定格式；ADR 日期字段若换写法会被当作正文日期拒绝"
+    "第 535 轮让 ADR 受文档契约检查，但 `- 日期：YYYY-MM-DD` 的豁免依赖固定格式；ADR 日期字段若换写法会被当作正文日期拒绝",
+    "第 536 轮受兼容性约束保留 manifest 顶层与 stats 内的重复 adminEntries；当前只保证两处投影一致，未来若升级数据格式版本，应评估删除重复字段而非继续增加同步点"
   ],
   "totalsSuperseded": {
     "asOf": "2026-10-07",
