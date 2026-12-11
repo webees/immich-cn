@@ -209,9 +209,35 @@ def _check_file_entry(dist: Path, entry: dict[str, object], errors: list[str]) -
         errors.append(f"{name} SHA256 与 manifest 不一致")
 
 
+def _dataset_place_counts(dist: Path, errors: list[str]) -> tuple[int, int] | None:
+    """读取规范数据集的 default/full 地点行数口径。"""
+    dataset = dist / DATASET_FILE
+    if not dataset.is_file():
+        return None
+    try:
+        with (
+            zipfile.ZipFile(dataset) as archive,
+            tempfile.TemporaryDirectory(prefix="immich-cn-counts-") as temporary,
+        ):
+            sqlite_path = Path(temporary) / DATASET_MEMBER
+            with archive.open(DATASET_MEMBER) as source, sqlite_path.open("wb") as target:
+                shutil.copyfileobj(source, target)
+            connection = sqlite3.connect(f"file:{sqlite_path}?mode=ro", uri=True)
+            try:
+                full = connection.execute("SELECT COUNT(*) FROM places").fetchone()[0]
+                default = connection.execute("SELECT COUNT(*) FROM places WHERE in_default = 1").fetchone()[0]
+            finally:
+                connection.close()
+    except (KeyError, OSError, sqlite3.Error, zipfile.BadZipFile) as error:
+        errors.append(f"无法读取规范数据集的 default/full 地点口径：{error}")
+        return None
+    return int(default), int(full)
+
+
 def check_zips(dist: Path, errors: list[str]) -> int:
     checked = 0
     paths = [*sorted(dist.glob("immich-cn-geodata-*.zip")), dist / I18N_FILE]
+    place_counts = _dataset_place_counts(dist, errors)
     for path in paths:
         if not path.exists():
             continue
@@ -258,10 +284,25 @@ def check_zips(dist: Path, errors: list[str]) -> int:
                 notice_text = archive.read(notice).decode("utf-8", errors="replace")
                 if "GeoNames" not in notice_text or "CC BY 4.0" not in notice_text:
                     errors.append(f"{path.name} 的 {notice} 缺少 GeoNames CC BY 4.0 署名")
+            row_count = 0
+            invalid_line: int | None = None
             with archive.open(entry) as handle:
-                first = handle.readline().decode("utf-8", errors="replace")
-            if len(first.rstrip("\n").split("\t")) < GEO_COLUMNS:
-                errors.append(f"{path.name} 的 {entry} 首行列数不足")
+                for line_number, raw_line in enumerate(handle, 1):
+                    row_count += 1
+                    if invalid_line is None and len(raw_line.rstrip(b"\r\n").split(b"\t")) < GEO_COLUMNS:
+                        invalid_line = line_number
+            if invalid_line is not None:
+                errors.append(f"{path.name} 的 {entry} 第 {invalid_line} 行列数不足")
+            if place_counts is not None:
+                if path.name.endswith("-default-v1.zip"):
+                    scope, expected = "default", place_counts[0]
+                elif path.name.endswith("-full-v1.zip"):
+                    scope, expected = "full", place_counts[1]
+                else:
+                    scope = ""
+                    expected = -1
+                if scope and row_count != expected:
+                    errors.append(f"{path.name} 的 {entry} 行数与规范数据集 {scope} 口径不一致：{row_count}/{expected}")
             checked += 1
     return checked
 
