@@ -2315,7 +2315,7 @@ def _make_dist(root: Path) -> Path:
     geodata_default = dist / "immich-cn-geodata-admin2-default-v1.zip"
     geodata_full = dist / "immich-cn-geodata-admin2-full-v1.zip"
     admin_entries = {"admin1": 1, "admin2": 1, "admin3": 0, "admin4": 0}
-    stats = {"adminEntries": admin_entries}
+    stats = {"outputPlaces": 1, "adminEntries": admin_entries}
     for name in (geodata_default.name, geodata_full.name):
         with zipfile.ZipFile(dist / name, "w") as archive:
             archive.writestr("geodata/cities500.txt", lines)
@@ -2357,7 +2357,8 @@ def _make_dist(root: Path) -> Path:
             );
             INSERT INTO dataset_meta(key, value) VALUES
                 ('format', 'immich-cn.dataset/1'),
-                ('schemaVersion', '1');
+                ('schemaVersion', '1'),
+                ('placeCount', '1');
             INSERT INTO sources(name, url, sha256, size_bytes) VALUES
                 ('cities500', 'https://example.com/cities500.zip', 'abc', 1);
             INSERT INTO countries(code, name) VALUES ('CN', '中国');
@@ -2651,6 +2652,36 @@ def test_check_artifacts_rejects_empty_dataset_table(tmp_path: Path, table: str)
     errors: list[str] = []
     check_artifacts.check_dataset(dist, errors)
     assert any(f"{table} 表为空" in error for error in errors), errors
+
+
+def test_check_artifacts_rejects_dataset_place_count_drift(tmp_path: Path) -> None:
+    """manifest、dataset_meta 与 places 表必须声明同一发布数量。"""
+    dist = _make_dist(tmp_path)
+    dataset = dist / "immich-cn-dataset-sqlite-v1.zip"
+    database = tmp_path / "patched.sqlite"
+    with zipfile.ZipFile(dataset) as archive:
+        database.write_bytes(archive.read("immich-cn-dataset-v1.sqlite"))
+    connection = sqlite3.connect(database)
+    try:
+        connection.execute("UPDATE dataset_meta SET value = '2' WHERE key = 'placeCount'")
+        connection.commit()
+    finally:
+        connection.close()
+    with zipfile.ZipFile(dataset, "w") as archive:
+        archive.write(database, "immich-cn-dataset-v1.sqlite")
+        archive.writestr("schema.json", json.dumps({"format": "immich-cn.dataset/1", "schemaVersion": 1}))
+        archive.writestr("NOTICE.txt", "GeoNames CC BY 4.0\n")
+        archive.writestr("README.txt", "canonical dataset\n")
+
+    manifest = dist / "immich-cn-manifest-json-v1.json"
+    payload = json.loads(manifest.read_text(encoding="utf-8"))
+    payload["stats"]["outputPlaces"] = 2
+    manifest.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+
+    errors: list[str] = []
+    check_artifacts.check_dataset(dist, errors)
+    assert any("dataset_meta.placeCount" in error for error in errors), errors
+    assert any("manifest.stats.outputPlaces" in error for error in errors), errors
 
 
 def test_check_artifacts_rejects_zip_path_traversal(tmp_path: Path) -> None:
