@@ -277,6 +277,15 @@ def check_dataset(dist: Path, errors: list[str]) -> None:
     except (zipfile.BadZipFile, OSError) as error:
         errors.append(f"{path.name} 无法作为 zip 读取：{error}")
         return
+    manifest_stats: dict[str, object] | None = None
+    manifest_path = dist / MANIFEST_FILE
+    if manifest_path.is_file():
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if isinstance(manifest, dict) and isinstance(manifest.get("stats"), dict):
+                manifest_stats = manifest["stats"]
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            pass
     with archive:
         bad = archive.testzip()
         if bad is not None:
@@ -333,6 +342,22 @@ def check_dataset(dist: Path, errors: list[str]) -> None:
                     errors.append(f"{path.name} 的 places/place_names 数量不一致：{place_count}/{name_count}")
                 if meta.get("schemaVersion") != "1" or meta.get("format") != "immich-cn.dataset/1":
                     errors.append(f"{path.name} 的 dataset_meta 格式版本不一致")
+                meta_place_count = meta.get("placeCount")
+                if not isinstance(meta_place_count, str) or not meta_place_count.isdecimal():
+                    errors.append(f"{path.name} 的 dataset_meta.placeCount 不是非负整数")
+                elif int(meta_place_count) != place_count:
+                    errors.append(
+                        f"{path.name} 的 dataset_meta.placeCount 与 places 数量不一致：{meta_place_count}/{place_count}"
+                    )
+                if manifest_stats is not None:
+                    published_places = manifest_stats.get("outputPlaces")
+                    if not isinstance(published_places, int) or isinstance(published_places, bool):
+                        errors.append(f"{path.name} 无法从 manifest.stats.outputPlaces 校验发布数量")
+                    elif published_places != place_count:
+                        errors.append(
+                            f"{path.name} 的 manifest.stats.outputPlaces 与 places 数量不一致："
+                            f"{published_places}/{place_count}"
+                        )
                 # 只查 places/place_names 不够：countries 为空会让 localized_places 的国家名全为 NULL。
                 # 不查 sources——`--skip-fetch` 路径本来就不产生 SourceRecord，合成冒烟构建依赖它。
                 counts = {
