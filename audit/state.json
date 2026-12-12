@@ -2,14 +2,14 @@
   "objective": "把完全独立实现的 immich-cn 推进为 Immich 中国本地化最高标准：中文地名与检索、行政层级、港澳台及海外边界、全自动数据更新发布、可追溯回滚、GHCR 签名清理，以及极简代码和文档；连续 50 轮 clean 后按三态交付",
   "schema": 2,
   "clean_rounds_required": 50,
-  "round": 538,
+  "round": 539,
   "consecutive_clean": 0,
   "totals": {
-    "findings": 331,
+    "findings": 332,
     "clean_rounds": 196,
     "p0": 0,
     "p1": 37,
-    "p2": 242,
+    "p2": 243,
     "p3": 57
   },
   "status": "active",
@@ -5439,6 +5439,16 @@
       "severity": "P2",
       "evidence": "`scripts/check_artifacts.py:287` 原先只检查每个 geodata 的 `cities500.txt` 首行列数，未校验全部行数；在 default 制品中把 1 行复制为 2 行后修复前 `check_zips` 返回空错误列表（期望报错、实际漏检），修复后按规范 SQLite 的 `in_default`/全量口径分别核对 default/full，并报告行数漂移。真实 `data-2026-12-11` 的 default=258428、full=1321595，对应 Release 适配器均通过；`make check` 601 passed、89.63% coverage；PR #381 四项必需检查全绿，squash 合并为 b84c2fb。",
       "pr": "https://github.com/webees/immich-cn/pull/381"
+    },
+    {
+      "round": 539,
+      "timestamp": "2026-12-12T10:07:26+08:00",
+      "focus": "发布适配器地点身份一致性",
+      "method": "M3 负向制品实验",
+      "verdict": "findings",
+      "severity": "P2",
+      "evidence": "`scripts/check_artifacts.py:257` 原先只核对 `cities500.txt` 行数，未校验行身份；把唯一 `geoname_id` 从 1 改为 2 且保持行数不变后，修复前 default/full 两个回归用例均得到空错误列表（期望报错、实际漏检），修复后在 `scripts/check_artifacts.py:220` 生成顺序无关的 BLAKE2b 指纹并报告口径不一致。真实 `data-2026-12-10` 的 default=258428、full=1321595，`check_zips` 返回 2 个制品、0 项错误；`make check` 603 passed、89.63% coverage；PR #382 四项必需检查全绿，squash 合并为 7f9f8bf。",
+      "pr": "https://github.com/webees/immich-cn/pull/382"
     }
   ],
   "residual_risks": [
@@ -5470,7 +5480,8 @@
     "第 535 轮让 ADR 受文档契约检查，但 `- 日期：YYYY-MM-DD` 的豁免依赖固定格式；ADR 日期字段若换写法会被当作正文日期拒绝",
     "第 536 轮受兼容性约束保留 manifest 顶层与 stats 内的重复 adminEntries；当前只保证两处投影一致，未来若升级数据格式版本，应评估删除重复字段而非继续增加同步点",
     "第 537 轮只交叉校验发布地点总数；其余 `dataset_meta` 字段与 manifest 统计尚未逐项建立对应关系，后续可继续用真实制品验证",
-    "第 538 轮只核对适配器 `cities500.txt` 的行数，未逐行比对 geoname_id、名称与坐标；若两个制品行数相同但内容被整体替换，仍需靠 manifest 摘要或其他一致性检查发现"
+    "第 538 轮只核对适配器 `cities500.txt` 的行数，未逐行比对 geoname_id、名称与坐标；若两个制品行数相同但内容被整体替换，仍需靠 manifest 摘要或其他一致性检查发现",
+    "第 539 轮只保证适配器 `geoname_id` 多重集与规范数据集一致，不验证名称、坐标等其余列；128 位求和指纹仍有理论碰撞概率"
   ],
   "totalsSuperseded": {
     "asOf": "2026-10-07",
