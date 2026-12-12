@@ -2468,6 +2468,27 @@ def test_check_artifacts_rejects_geodata_row_count_drift(tmp_path: Path, scope: 
     assert any(f"cities500.txt 行数与规范数据集 {scope} 口径不一致" in error for error in errors), errors
 
 
+@pytest.mark.parametrize("scope", ["default", "full"])
+def test_check_artifacts_rejects_geodata_geoname_id_drift(tmp_path: Path, scope: str) -> None:
+    """适配器行数不变时，geoname_id 内容仍必须与规范数据集一致。"""
+    dist = _make_dist(tmp_path)
+    geodata = dist / f"immich-cn-geodata-admin2-{scope}-v1.zip"
+    replacement = tmp_path / "rewritten.zip"
+    with zipfile.ZipFile(geodata) as source, zipfile.ZipFile(replacement, "w") as target:
+        for info in source.infolist():
+            data = source.read(info.filename)
+            if info.filename == "geodata/cities500.txt":
+                fields = data.rstrip(b"\n").split(b"\t")
+                fields[0] = b"2"
+                data = b"\t".join(fields) + b"\n"
+            target.writestr(info, data)
+    geodata.write_bytes(replacement.read_bytes())
+
+    errors: list[str] = []
+    check_artifacts.check_zips(dist, errors)
+    assert any(f"cities500.txt 的 geoname_id 指纹与规范数据集 {scope} 口径不一致" in error for error in errors), errors
+
+
 def test_check_artifacts_rejects_unregistered_dist_files(tmp_path: Path) -> None:
     """dist 里的历史残留会被 dist/* 一起发布，必须被拦下。"""
     dist = _make_dist(tmp_path)
