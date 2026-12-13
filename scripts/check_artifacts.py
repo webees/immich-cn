@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import shutil
 import sqlite3
 import stat
@@ -32,6 +33,14 @@ MAX_ENTRY_UNCOMPRESSED_BYTES = 1024**3
 MAX_COMPRESSION_RATIO = 200
 ADMIN_LEVELS = ("admin1", "admin2", "admin3", "admin4")
 GEONAME_FINGERPRINT_MASK = (1 << 128) - 1
+GEONAME_FINGERPRINT_PERSON = b"immich-cn-places"
+PLACE_FINGERPRINT_PERSON = b"immich-cn-place"
+FULL_PLACE_FINGERPRINT_QUERY = """
+    SELECT geoname_id, latitude, longitude, feature_class, feature_code, country_code,
+           admin1_code, admin2_code, admin3_code, admin4_code, population
+    FROM places
+"""
+DEFAULT_PLACE_FINGERPRINT_QUERY = f"{FULL_PLACE_FINGERPRINT_QUERY} WHERE in_default = 1"
 
 #: 同一次校验里，每个制品会被 manifest.artifacts、manifest.assets 与 checksums 各引用一次。
 #: 真实 dist（615 MB）因此被重复读取约 2.9 遍（合计 1.77 GB）。按
@@ -214,15 +223,63 @@ def _check_file_entry(dist: Path, entry: dict[str, object], errors: list[str]) -
 @dataclass(frozen=True, slots=True)
 class PlaceFingerprint:
     count: int
-    digest: int
+    geoname_digest: int
+    content_digest: int
 
 
-def _update_geoname_fingerprint(fingerprint: PlaceFingerprint, geoname_id: int) -> PlaceFingerprint:
-    token = int.from_bytes(
-        hashlib.blake2b(str(geoname_id).encode("ascii"), digest_size=16, person=b"immich-cn-places").digest(),
+def _fingerprint_token(payload: bytes, person: bytes) -> int:
+    return int.from_bytes(
+        hashlib.blake2b(payload, digest_size=16, person=person).digest(),
         "big",
     )
-    return PlaceFingerprint(fingerprint.count + 1, (fingerprint.digest + token) & GEONAME_FINGERPRINT_MASK)
+
+
+def _update_place_fingerprint(fingerprint: PlaceFingerprint, values: tuple[object, ...]) -> PlaceFingerprint:
+    geoname_token = _fingerprint_token(str(values[0]).encode("ascii"), GEONAME_FINGERPRINT_PERSON)
+    content_token = _fingerprint_token(
+        json.dumps(values, ensure_ascii=False, separators=(",", ":")).encode("utf-8"),
+        PLACE_FINGERPRINT_PERSON,
+    )
+    return PlaceFingerprint(
+        fingerprint.count + 1,
+        (fingerprint.geoname_digest + geoname_token) & GEONAME_FINGERPRINT_MASK,
+        (fingerprint.content_digest + content_token) & GEONAME_FINGERPRINT_MASK,
+    )
+
+
+def _adapter_place_fingerprint_values(fields: list[bytes]) -> tuple[object, ...]:
+    latitude = float(fields[4])
+    longitude = float(fields[5])
+    if not math.isfinite(latitude) or not math.isfinite(longitude):
+        raise ValueError("坐标不是有限数值")
+    text = [fields[index].decode("utf-8") for index in (6, 7, 8, 10, 11, 12, 13)]
+    return (
+        int(fields[0]),
+        latitude.hex(),
+        longitude.hex(),
+        *text,
+        int(fields[14]),
+    )
+
+
+def _dataset_place_fingerprint_values(
+    row: tuple[int, float, float, str, str, str, str, str, str, str, int],
+) -> tuple[object, ...]:
+    geoname_id, latitude, longitude, feature_class, feature_code, country, *codes, population = row
+    latitude_value = float(latitude)
+    longitude_value = float(longitude)
+    if not math.isfinite(latitude_value) or not math.isfinite(longitude_value):
+        raise ValueError("坐标不是有限数值")
+    return (
+        int(geoname_id),
+        latitude_value.hex(),
+        longitude_value.hex(),
+        str(feature_class),
+        str(feature_code),
+        str(country),
+        *(str(code) for code in codes),
+        int(population),
+    )
 
 
 def _dataset_place_fingerprints(dist: Path, errors: list[str]) -> tuple[PlaceFingerprint, PlaceFingerprint] | None:
@@ -240,15 +297,15 @@ def _dataset_place_fingerprints(dist: Path, errors: list[str]) -> tuple[PlaceFin
                 shutil.copyfileobj(source, target)
             connection = sqlite3.connect(f"file:{sqlite_path}?mode=ro", uri=True)
             try:
-                full = PlaceFingerprint(0, 0)
-                for (geoname_id,) in connection.execute("SELECT geoname_id FROM places"):
-                    full = _update_geoname_fingerprint(full, int(geoname_id))
-                default = PlaceFingerprint(0, 0)
-                for (geoname_id,) in connection.execute("SELECT geoname_id FROM places WHERE in_default = 1"):
-                    default = _update_geoname_fingerprint(default, int(geoname_id))
+                full = PlaceFingerprint(0, 0, 0)
+                for row in connection.execute(FULL_PLACE_FINGERPRINT_QUERY):
+                    full = _update_place_fingerprint(full, _dataset_place_fingerprint_values(row))
+                default = PlaceFingerprint(0, 0, 0)
+                for row in connection.execute(DEFAULT_PLACE_FINGERPRINT_QUERY):
+                    default = _update_place_fingerprint(default, _dataset_place_fingerprint_values(row))
             finally:
                 connection.close()
-    except (KeyError, OSError, sqlite3.Error, zipfile.BadZipFile) as error:
+    except (KeyError, OSError, TypeError, ValueError, sqlite3.Error, zipfile.BadZipFile) as error:
         errors.append(f"无法读取规范数据集的 default/full 地点指纹：{error}")
         return None
     return default, full
@@ -307,7 +364,8 @@ def check_zips(dist: Path, errors: list[str]) -> int:
             row_count = 0
             invalid_line: int | None = None
             invalid_id_line: int | None = None
-            actual_fingerprint = PlaceFingerprint(0, 0)
+            invalid_content_line: int | None = None
+            actual_fingerprint = PlaceFingerprint(0, 0, 0)
             with archive.open(entry) as handle:
                 for line_number, raw_line in enumerate(handle, 1):
                     row_count += 1
@@ -316,16 +374,28 @@ def check_zips(dist: Path, errors: list[str]) -> int:
                         invalid_line = line_number
                         continue
                     try:
-                        geoname_id = int(fields[0])
-                    except ValueError:
-                        if invalid_id_line is None:
-                            invalid_id_line = line_number
+                        values = _adapter_place_fingerprint_values(fields[:GEO_COLUMNS])
+                    except UnicodeDecodeError:
+                        if invalid_content_line is None:
+                            invalid_content_line = line_number
                         continue
-                    actual_fingerprint = _update_geoname_fingerprint(actual_fingerprint, geoname_id)
+                    except (IndexError, ValueError):
+                        try:
+                            int(fields[0])
+                        except (IndexError, ValueError):
+                            if invalid_id_line is None:
+                                invalid_id_line = line_number
+                        else:
+                            if invalid_content_line is None:
+                                invalid_content_line = line_number
+                        continue
+                    actual_fingerprint = _update_place_fingerprint(actual_fingerprint, values)
             if invalid_line is not None:
                 errors.append(f"{path.name} 的 {entry} 第 {invalid_line} 行列数不足")
             if invalid_id_line is not None:
                 errors.append(f"{path.name} 的 {entry} 第 {invalid_id_line} 行 geoname_id 不是整数")
+            if invalid_content_line is not None:
+                errors.append(f"{path.name} 的 {entry} 第 {invalid_content_line} 行稳定字段无法解析")
             if place_fingerprints is not None:
                 if path.name.endswith("-default-v1.zip"):
                     scope, expected = "default", place_fingerprints[0]
@@ -333,13 +403,16 @@ def check_zips(dist: Path, errors: list[str]) -> int:
                     scope, expected = "full", place_fingerprints[1]
                 else:
                     scope = ""
-                    expected = PlaceFingerprint(-1, 0)
+                    expected = PlaceFingerprint(-1, 0, 0)
                 if scope and row_count != expected.count:
                     errors.append(
                         f"{path.name} 的 {entry} 行数与规范数据集 {scope} 口径不一致：{row_count}/{expected.count}"
                     )
-                elif scope and invalid_id_line is None and actual_fingerprint.digest != expected.digest:
-                    errors.append(f"{path.name} 的 {entry} 的 geoname_id 指纹与规范数据集 {scope} 口径不一致")
+                elif scope and invalid_line is None and invalid_id_line is None and invalid_content_line is None:
+                    if actual_fingerprint.geoname_digest != expected.geoname_digest:
+                        errors.append(f"{path.name} 的 {entry} 的 geoname_id 指纹与规范数据集 {scope} 口径不一致")
+                    elif actual_fingerprint.content_digest != expected.content_digest:
+                        errors.append(f"{path.name} 的 {entry} 的内容指纹与规范数据集 {scope} 口径不一致")
             checked += 1
     return checked
 

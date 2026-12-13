@@ -2308,9 +2308,16 @@ def _make_dist(root: Path) -> Path:
     # 行政代码要与下面的 adminN 表一致：适配器自洽检查会核对 cities500 引用的代码能否解析。
     fields = ["x"] * 19
     fields[0] = "1"
+    fields[4] = "48.8566"
+    fields[5] = "2.3522"
+    fields[6] = "P"
+    fields[7] = "PPL"
     fields[8] = "CN"
     fields[10] = "22"
     fields[11] = "11876380"
+    fields[12] = ""
+    fields[13] = ""
+    fields[14] = "1"
     lines = "\t".join(fields) + "\n"
     geodata_default = dist / "immich-cn-geodata-admin2-default-v1.zip"
     geodata_full = dist / "immich-cn-geodata-admin2-full-v1.zip"
@@ -2343,6 +2350,11 @@ def _make_dist(root: Path) -> Path:
             CREATE TABLE places (
                 geoname_id INTEGER PRIMARY KEY,
                 country_code TEXT,
+                latitude REAL,
+                longitude REAL,
+                feature_class TEXT,
+                feature_code TEXT,
+                population INTEGER,
                 admin1_code TEXT,
                 admin2_code TEXT,
                 admin3_code TEXT,
@@ -2363,7 +2375,7 @@ def _make_dist(root: Path) -> Path:
             INSERT INTO sources(name, url, sha256, size_bytes) VALUES
                 ('cities500', 'https://example.com/cities500.zip', 'abc', 1);
             INSERT INTO countries(code, name) VALUES ('CN', '中国');
-            INSERT INTO places VALUES (1, 'CN', '22', '11876380', '', '', 1);
+            INSERT INTO places VALUES (1, 'CN', 48.8566, 2.3522, 'P', 'PPL', 1, '22', '11876380', '', '', 1);
             INSERT INTO place_names VALUES (1, '北京市', '北京市', '', '');
             INSERT INTO admin_areas(level, code, name) VALUES
                 (1, 'CN.22', '北京市'),
@@ -2487,6 +2499,27 @@ def test_check_artifacts_rejects_geodata_geoname_id_drift(tmp_path: Path, scope:
     errors: list[str] = []
     check_artifacts.check_zips(dist, errors)
     assert any(f"cities500.txt 的 geoname_id 指纹与规范数据集 {scope} 口径不一致" in error for error in errors), errors
+
+
+@pytest.mark.parametrize("scope", ["default", "full"])
+def test_check_artifacts_rejects_geodata_content_drift(tmp_path: Path, scope: str) -> None:
+    """同 ID 的坐标等稳定字段被替换时也必须失败。"""
+    dist = _make_dist(tmp_path)
+    geodata = dist / f"immich-cn-geodata-admin2-{scope}-v1.zip"
+    replacement = tmp_path / "rewritten.zip"
+    with zipfile.ZipFile(geodata) as source, zipfile.ZipFile(replacement, "w") as target:
+        for info in source.infolist():
+            data = source.read(info.filename)
+            if info.filename == "geodata/cities500.txt":
+                fields = data.rstrip(b"\n").split(b"\t")
+                fields[4] = b"48.8567"
+                data = b"\t".join(fields) + b"\n"
+            target.writestr(info, data)
+    geodata.write_bytes(replacement.read_bytes())
+
+    errors: list[str] = []
+    check_artifacts.check_zips(dist, errors)
+    assert any(f"cities500.txt 的内容指纹与规范数据集 {scope} 口径不一致" in error for error in errors), errors
 
 
 def test_check_artifacts_rejects_unregistered_dist_files(tmp_path: Path) -> None:
