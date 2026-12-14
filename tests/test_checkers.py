@@ -2425,12 +2425,13 @@ def _make_dist(root: Path) -> Path:
         },
     ]
     manifest_path = dist / "immich-cn-manifest-json-v1.json"
+    dataset_asset = asset(dataset, "dataset")
     assets = [
         asset(geodata_default, "geodata"),
         asset(geodata_full, "geodata"),
         asset(patterns, "patterns"),
         asset(i18n, "i18n"),
-        asset(dataset, "dataset"),
+        dataset_asset,
     ]
     manifest_path.write_text(
         json.dumps(
@@ -2439,7 +2440,13 @@ def _make_dist(root: Path) -> Path:
                 "artifacts": artifact_spec,
                 "assets": assets,
                 "patternsTable": patterns.name,
-                "dataset": {"file": dataset.name},
+                "dataset": {
+                    "file": dataset.name,
+                    "format": "immich-cn.dataset/1",
+                    "schemaVersion": 1,
+                    "sizeBytes": dataset_asset["sizeBytes"],
+                    "sha256": dataset_asset["sha256"],
+                },
                 "adminEntries": admin_entries,
                 "stats": stats,
             },
@@ -2556,6 +2563,28 @@ def test_check_artifacts_manifest_hash_layer(tmp_path: Path) -> None:
     errors: list[str] = []
     check_artifacts.check_manifest(dist, errors)
     assert any("immich-cn-patterns-tsv-v1.gz" in error for error in errors), errors
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("format", "immich-cn.dataset/2"),
+        ("schemaVersion", 2),
+        ("sizeBytes", 1),
+        ("sha256", "0" * 64),
+    ],
+)
+def test_check_artifacts_rejects_dataset_metadata_drift(tmp_path: Path, field: str, value: object) -> None:
+    """manifest.dataset 与数据集文件是同一事实的两处投影，任一字段漂移都必须失败。"""
+    dist = _make_dist(tmp_path)
+    manifest_path = dist / "immich-cn-manifest-json-v1.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["dataset"][field] = value
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+
+    errors: list[str] = []
+    check_artifacts.check_manifest(dist, errors)
+    assert any("dataset" in error and field in error for error in errors), errors
 
 
 def test_check_artifacts_reports_malformed_manifest_size(tmp_path: Path) -> None:
