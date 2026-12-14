@@ -86,6 +86,43 @@ def sha256_file(path: Path) -> str:
     return value
 
 
+def _check_dataset_metadata(
+    dist: Path,
+    manifest: dict[str, object],
+    asset_files: set[str],
+    errors: list[str],
+) -> None:
+    """manifest.dataset 必须与规范数据集文件和 assets 投影一致。"""
+    dataset = manifest.get("dataset")
+    if not isinstance(dataset, dict):
+        errors.append(f"{MANIFEST_FILE} 缺少对象类型的 dataset")
+        return
+    if dataset.get("file") != DATASET_FILE:
+        errors.append(f"{MANIFEST_FILE} 的 dataset.file 不是 {DATASET_FILE}")
+    if DATASET_FILE not in asset_files:
+        errors.append(f"{MANIFEST_FILE} 的 dataset 未出现在 assets：{DATASET_FILE}")
+    if dataset.get("format") != "immich-cn.dataset/1":
+        errors.append(f"{MANIFEST_FILE} 的 dataset.format 不是 immich-cn.dataset/1")
+    schema_version = dataset.get("schemaVersion")
+    if not isinstance(schema_version, int) or isinstance(schema_version, bool) or schema_version != 1:
+        errors.append(f"{MANIFEST_FILE} 的 dataset.schemaVersion 不是整数 1")
+
+    path = dist / DATASET_FILE
+    if not path.is_file():
+        errors.append(f"{MANIFEST_FILE} 的 dataset 文件不存在或不是普通文件：{DATASET_FILE}")
+        return
+    size_bytes = dataset.get("sizeBytes")
+    if not isinstance(size_bytes, int) or isinstance(size_bytes, bool):
+        errors.append(f"{MANIFEST_FILE} 的 dataset.sizeBytes 不是整数")
+    elif path.stat().st_size != size_bytes:
+        errors.append(f"{MANIFEST_FILE} 的 dataset.sizeBytes 与文件不一致")
+    digest = dataset.get("sha256")
+    if not _is_sha256(digest):
+        errors.append(f"{MANIFEST_FILE} 的 dataset.sha256 不是 64 位十六进制摘要")
+    elif sha256_file(path) != digest:
+        errors.append(f"{MANIFEST_FILE} 的 dataset.sha256 与文件不一致")
+
+
 def check_manifest(dist: Path, errors: list[str]) -> None:
     manifest_path = dist / MANIFEST_FILE
     if not manifest_path.exists():
@@ -149,9 +186,7 @@ def check_manifest(dist: Path, errors: list[str]) -> None:
 
     if manifest.get("patternsTable") != PATTERNS_FILE:
         errors.append(f"{MANIFEST_FILE} 的 patternsTable 不是 {PATTERNS_FILE}")
-    dataset = manifest.get("dataset")
-    if not isinstance(dataset, dict) or dataset.get("file") != DATASET_FILE:
-        errors.append(f"{MANIFEST_FILE} 的 dataset.file 不是 {DATASET_FILE}")
+    _check_dataset_metadata(dist, manifest, asset_files, errors)
     _check_admin_entries(manifest, errors)
 
 
