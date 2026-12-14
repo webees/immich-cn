@@ -2,14 +2,14 @@
   "objective": "把完全独立实现的 immich-cn 推进为 Immich 中国本地化最高标准：中文地名与检索、行政层级、港澳台及海外边界、全自动数据更新发布、可追溯回滚、GHCR 签名清理，以及极简代码和文档；连续 50 轮 clean 后按三态交付",
   "schema": 2,
   "clean_rounds_required": 50,
-  "round": 540,
+  "round": 541,
   "consecutive_clean": 0,
   "totals": {
-    "findings": 333,
+    "findings": 334,
     "clean_rounds": 196,
     "p0": 0,
     "p1": 37,
-    "p2": 244,
+    "p2": 245,
     "p3": 57
   },
   "status": "active",
@@ -5459,6 +5459,16 @@
       "severity": "P2",
       "evidence": "`scripts/check_artifacts.py:314` 原先只核对 `cities500.txt` 行数与 `geoname_id` 多重集，同 ID 的坐标、行政代码、人口或要素类型被替换仍会通过；把唯一记录纬度从 `48.8566` 改为 `48.8567` 后，修复前 default/full 两个回归用例均得到空错误列表（期望报错、实际漏检），修复后在 `scripts/check_artifacts.py:250` 流式解析稳定字段并生成独立的 BLAKE2b 内容指纹。真实 `data-2026-12-13` 的 admin2 default/full 复验均通过（2 个制品、0 项错误）；`make check` 605 passed、89.63% coverage；PR #383 四项必需检查全绿，squash 合并为 d9d667a。",
       "pr": "https://github.com/webees/immich-cn/pull/383"
+    },
+    {
+      "round": 541,
+      "timestamp": "2026-12-14T10:22:00+08:00",
+      "focus": "发布数据集元数据投影一致性",
+      "method": "M3 负向制品实验",
+      "verdict": "findings",
+      "severity": "P2",
+      "evidence": "`scripts/check_artifacts.py:152` 原先只校验 manifest `dataset.file`，未核对 `format`、`schemaVersion`、`sizeBytes` 与 `sha256`；分别篡改四者后修复前 `check_manifest` 均返回空错误列表（期望报错、实际漏检）。修复后在 `scripts/check_artifacts.py:89` 将 `manifest.dataset` 与规范数据集文件及 `assets` 投影交叉校验，缺失、类型、版本、大小或摘要漂移均明确失败。真实 `data-2026-12-14` 声明 `sizeBytes=76681025`、`sha256=68a643fd11a8730bc43da75cddb8ed0c6a1b345c3c280339fadad72a7e54269d`，与 GitHub Release 资产摘要一致且检查 0 错误；`make check` 609 passed、89.63% coverage；PR #384 四项必需检查全绿，squash 合并为 3e42687。",
+      "pr": "https://github.com/webees/immich-cn/pull/384"
     }
   ],
   "residual_risks": [
@@ -5492,7 +5502,8 @@
     "第 537 轮只交叉校验发布地点总数；其余 `dataset_meta` 字段与 manifest 统计尚未逐项建立对应关系，后续可继续用真实制品验证",
     "第 538 轮只核对适配器 `cities500.txt` 的行数，未逐行比对 geoname_id、名称与坐标；若两个制品行数相同但内容被整体替换，仍需靠 manifest 摘要或其他一致性检查发现",
     "第 539 轮只保证适配器 `geoname_id` 多重集与规范数据集一致，不验证名称、坐标等其余列；128 位求和指纹仍有理论碰撞概率",
-    "第 540 轮新增的稳定字段指纹不包含被本地化的名称列，也不包含规范数据集未保留的别名、海拔、时区与修改日期"
+    "第 540 轮新增的稳定字段指纹不包含被本地化的名称列，也不包含规范数据集未保留的别名、海拔、时区与修改日期",
+    "第 541 轮只建立 manifest.dataset 与数据集文件/assets 的契约；manifest 顶层 schemaVersion、tool、generatedAt、license、sources 等字段仍未逐项校验"
   ],
   "totalsSuperseded": {
     "asOf": "2026-10-07",
