@@ -50,6 +50,25 @@ PRE_V4_ASSETS = (
 )
 
 
+def _write_prune_dist(root: Path, files: tuple[str, ...], *, manifest_files: tuple[str, ...] | None = None) -> None:
+    """为 Release 资产回收测试构造带 manifest 与 checksums 的本地 dist。"""
+    for name in files:
+        (root / name).write_bytes(f"content:{name}".encode())
+    declared = manifest_files or files
+    manifest_name = "immich-cn-manifest-json-v1.json"
+    checksums_name = "immich-cn-checksums-sha256-v1.txt"
+    manifest = {
+        "artifactSpecVersion": 4,
+        "assets": [{"file": name} for name in declared],
+    }
+    (root / manifest_name).write_text(json.dumps(manifest), encoding="utf-8")
+    checksum_names = [*declared, manifest_name]
+    (root / checksums_name).write_text(
+        "".join(f"{hashlib.sha256(name.encode()).hexdigest()}  {name}\n" for name in checksum_names),
+        encoding="utf-8",
+    )
+
+
 class FakeResponse:
     def __enter__(self) -> FakeResponse:
         return self
@@ -608,7 +627,7 @@ def test_prune_release_assets_refuses_disjoint_manifest(tmp_path: Path) -> None:
 
 def test_prune_release_assets_continues_after_individual_failure(tmp_path: Path) -> None:
     """单个 Release 资产删除失败时仍要尝试后续资产，最后统一报错。"""
-    (tmp_path / "keep.zip").write_bytes(b"x")
+    _write_prune_dist(tmp_path, ("keep.zip",))
     deleted: list[int] = []
 
     class _Client:
@@ -625,6 +644,40 @@ def test_prune_release_assets_continues_after_individual_failure(tmp_path: Path)
         _prune_release_assets(_Client(), args)
 
     assert deleted == [3]
+
+
+def test_prune_release_assets_refuses_partial_manifest(tmp_path: Path) -> None:
+    """本地 manifest 登记了完整制品但 dist 缺文件时，必须拒绝删除远端资产。"""
+    present = (
+        "immich-cn-dataset-sqlite-v1.zip",
+        "immich-cn-i18n-json-v1.zip",
+        "immich-cn-patterns-tsv-v1.gz",
+    )
+    missing = (
+        "immich-cn-geodata-admin2-default-v1.zip",
+        "immich-cn-geodata-admin2-full-v1.zip",
+    )
+    _write_prune_dist(tmp_path, present, manifest_files=(*present, *missing))
+    remote = [
+        *present,
+        *missing,
+        "immich-cn-manifest-json-v1.json",
+        "immich-cn-checksums-sha256-v1.txt",
+    ]
+    deleted: list[int] = []
+
+    class _Client:
+        def release_assets(self, tag: str) -> list[tuple[int, str]]:
+            return [(index, name) for index, name in enumerate(remote, start=1)]
+
+        def delete_release_asset(self, asset_id: int) -> None:
+            deleted.append(asset_id)
+
+    args = SimpleNamespace(dist_dir=tmp_path, prune_release_assets="auto-release", apply=True)
+    with pytest.raises(CleanupError, match="拒绝删除 Release 资产"):
+        _prune_release_assets(_Client(), args)
+
+    assert deleted == []
 
 
 def test_release_asset_digests_preserves_duplicate_names(monkeypatch: pytest.MonkeyPatch) -> None:
