@@ -2,18 +2,18 @@
   "objective": "把完全独立实现的 immich-cn 推进为 Immich 中国本地化最高标准：中文地名与检索、行政层级、港澳台及海外边界、全自动数据更新发布、可追溯回滚、GHCR 签名清理，以及极简代码和文档；连续 50 轮 clean 后按三态交付",
   "schema": 2,
   "clean_rounds_required": 50,
-  "round": 541,
+  "round": 542,
   "consecutive_clean": 0,
   "totals": {
-    "findings": 334,
+    "findings": 335,
     "clean_rounds": 196,
     "p0": 0,
     "p1": 37,
-    "p2": 245,
+    "p2": 246,
     "p3": 57
   },
   "status": "active",
-  "last_method": "M3 负向制品实验",
+  "last_method": "M6 边界与异常输入",
   "focus_rotation": [
     "测试有效性（断言能否失败、覆盖是否真实）",
     "校验与阈值（恒真检查、阈值误判、边界翻转）",
@@ -5469,6 +5469,16 @@
       "severity": "P2",
       "evidence": "`scripts/check_artifacts.py:152` 原先只校验 manifest `dataset.file`，未核对 `format`、`schemaVersion`、`sizeBytes` 与 `sha256`；分别篡改四者后修复前 `check_manifest` 均返回空错误列表（期望报错、实际漏检）。修复后在 `scripts/check_artifacts.py:89` 将 `manifest.dataset` 与规范数据集文件及 `assets` 投影交叉校验，缺失、类型、版本、大小或摘要漂移均明确失败。真实 `data-2026-12-14` 声明 `sizeBytes=76681025`、`sha256=68a643fd11a8730bc43da75cddb8ed0c6a1b345c3c280339fadad72a7e54269d`，与 GitHub Release 资产摘要一致且检查 0 错误；`make check` 609 passed、89.63% coverage；PR #384 四项必需检查全绿，squash 合并为 3e42687。",
       "pr": "https://github.com/webees/immich-cn/pull/384"
+    },
+    {
+      "round": 542,
+      "timestamp": "2026-12-15T10:20:00+08:00",
+      "focus": "Release 资产回收的残缺清单防护",
+      "method": "M6 边界与异常输入",
+      "verdict": "findings",
+      "severity": "P2",
+      "evidence": "`scripts/cleanup.py:717` 原先仅要求本地 dist 与远端至少有一个同名资产；构造 manifest 登记 7 个业务资产但本地仅保留 5 个、远端完整 7 个时，修复前仍输出“待删除 2 个”并调用两次删除（期望拒绝、实际误删）。修复后在 `scripts/cleanup.py:656` 删除前校验 v4 manifest 与本地文件集合、checksums 条目格式与名称集合完全一致，任一漂移均在首次远端删除前报错。负向用例修复前 `DID NOT RAISE CleanupError`、修复后拒绝且删除数为 0；真实 `data-2026-12-14` manifest 与 18 行 checksums 对 GitHub Release 19 个资产名称复验通过；`make check` 610 passed、89.63% coverage；PR #385 四项必需检查全绿，squash 合并为 335fd3b。",
+      "pr": "https://github.com/webees/immich-cn/pull/385"
     }
   ],
   "residual_risks": [
@@ -5503,7 +5513,8 @@
     "第 538 轮只核对适配器 `cities500.txt` 的行数，未逐行比对 geoname_id、名称与坐标；若两个制品行数相同但内容被整体替换，仍需靠 manifest 摘要或其他一致性检查发现",
     "第 539 轮只保证适配器 `geoname_id` 多重集与规范数据集一致，不验证名称、坐标等其余列；128 位求和指纹仍有理论碰撞概率",
     "第 540 轮新增的稳定字段指纹不包含被本地化的名称列，也不包含规范数据集未保留的别名、海拔、时区与修改日期",
-    "第 541 轮只建立 manifest.dataset 与数据集文件/assets 的契约；manifest 顶层 schemaVersion、tool、generatedAt、license、sources 等字段仍未逐项校验"
+    "第 541 轮只建立 manifest.dataset 与数据集文件/assets 的契约；manifest 顶层 schemaVersion、tool、generatedAt、license、sources 等字段仍未逐项校验",
+    "第 542 轮在清理阶段只校验 manifest/checksums 的名称集合与格式，不重新计算本地制品摘要；文件字节损坏仍依赖构建前 check_artifacts"
   ],
   "totalsSuperseded": {
     "asOf": "2026-10-07",
