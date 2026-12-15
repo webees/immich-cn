@@ -33,6 +33,9 @@ ALIGNED_VERSION = re.compile(r"^\d+\.\d+\.\d+\.\d+$")
 CONTROL_TAG = re.compile(r"^sha-[0-9a-f]{7,40}$")
 PACKAGE_TAGS = {"latest", "release"}
 PACKAGE_NAMES = ("immich-cn", "immich-cn-server")
+RELEASE_MANIFEST_FILE = "immich-cn-manifest-json-v1.json"
+RELEASE_CHECKSUMS_FILE = "immich-cn-checksums-sha256-v1.txt"
+CHECKSUM_LINE = re.compile(r"^([0-9a-f]{64})  (.+)$")
 RETRY_STATUS = {408, 425, 429, 500, 502, 503, 504}
 MAX_ATTEMPTS = 4
 CANONICAL_ASSET = re.compile(
@@ -650,6 +653,58 @@ def _release_manifest(dist_dir: Path) -> set[str]:
     return files
 
 
+def _validate_release_dist(dist_dir: Path, keep: set[str]) -> None:
+    """确认本地 dist 与自身 manifest/checksums 完全一致后再允许远端删除。"""
+    required = {RELEASE_MANIFEST_FILE, RELEASE_CHECKSUMS_FILE}
+    missing_required = sorted(required - keep)
+    if missing_required:
+        raise CleanupError("本地 dist 缺少发布锚点，拒绝删除 Release 资产：" + "、".join(missing_required))
+    try:
+        manifest = json.loads((dist_dir / RELEASE_MANIFEST_FILE).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise CleanupError(f"无法读取 {RELEASE_MANIFEST_FILE}，拒绝删除 Release 资产：{error}") from error
+    if not isinstance(manifest, dict) or manifest.get("artifactSpecVersion") != 4:
+        raise CleanupError(f"{RELEASE_MANIFEST_FILE} 不是有效的 v4 清单，拒绝删除 Release 资产")
+    raw_assets = manifest.get("assets")
+    if not isinstance(raw_assets, list):
+        raise CleanupError(f"{RELEASE_MANIFEST_FILE} 缺少 assets 清单，拒绝删除 Release 资产")
+    declared: set[str] = set()
+    for item in raw_assets:
+        if not isinstance(item, dict) or not isinstance(item.get("file"), str) or not item["file"]:
+            raise CleanupError(f"{RELEASE_MANIFEST_FILE} 的 assets 条目无效，拒绝删除 Release 资产")
+        if item["file"] in declared:
+            raise CleanupError(f"{RELEASE_MANIFEST_FILE} 存在重复资产 {item['file']}，拒绝删除 Release 资产")
+        declared.add(item["file"])
+    expected_files = declared | required
+    if keep != expected_files:
+        missing = sorted(expected_files - keep)
+        extra = sorted(keep - expected_files)
+        raise CleanupError(
+            f"本地 dist 与 manifest 不一致，拒绝删除 Release 资产：缺少 {missing or '无'}，未登记 {extra or '无'}"
+        )
+
+    try:
+        lines = [
+            line
+            for line in (dist_dir / RELEASE_CHECKSUMS_FILE).read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+    except (OSError, UnicodeDecodeError) as error:
+        raise CleanupError(f"无法读取 {RELEASE_CHECKSUMS_FILE}，拒绝删除 Release 资产：{error}") from error
+    checksum_names: set[str] = set()
+    for line in lines:
+        match = CHECKSUM_LINE.fullmatch(line)
+        if match is None:
+            raise CleanupError(f"{RELEASE_CHECKSUMS_FILE} 条目格式无效，拒绝删除 Release 资产")
+        name = match.group(2)
+        if name in checksum_names:
+            raise CleanupError(f"{RELEASE_CHECKSUMS_FILE} 存在重复条目 {name}，拒绝删除 Release 资产")
+        checksum_names.add(name)
+    expected_checksums = declared | {RELEASE_MANIFEST_FILE}
+    if checksum_names != expected_checksums:
+        raise CleanupError("checksums 与 manifest 不一致，拒绝删除 Release 资产")
+
+
 def _sha256_file(path: Path) -> str:
     """流式计算文件 SHA-256，避免大型发布制品一次性载入内存。"""
     digest = hashlib.sha256()
@@ -667,6 +722,7 @@ def _prune_release_assets(client: GitHubClient, args: argparse.Namespace) -> int
         raise CleanupError(
             f"{args.dist_dir} 与 Release {args.prune_release_assets} 的资产没有任何交集，拒绝删除（疑似清单来源错误）"
         )
+    _validate_release_dist(args.dist_dir, keep)
     stale = select_stale_assets(assets, keep)
     mode = _mode(args.apply)
     print(f"[{mode}] Release {args.prune_release_assets}：现有 {len(assets)} 个资产，待删除 {len(stale)} 个")
