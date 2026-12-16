@@ -259,6 +259,12 @@ class Fetcher:
                 expected = int(expected_raw)
                 if actual != expected:
                     raise SourceError(f"{spec.name} 校验响应不完整：收到 {actual} 字节，预期 {expected} 字节")
+        except httpx.HTTPStatusError as error:
+            status = error.response.status_code
+            if 400 <= status < 500 and status not in _RETRY_STATUS:
+                raise SourceError(f"{spec.name} 校验返回不可重试 HTTP {status}") from error
+            logger.warning("校验 %s 暂时失败，继续使用本地缓存：%s", spec.name, error)
+            return FetchedSource(spec=spec, path=target, record=cached)
         except (httpx.HTTPError, OSError, SourceError) as error:
             logger.warning("校验 %s 失败，继续使用本地缓存：%s", spec.name, error)
             return FetchedSource(spec=spec, path=target, record=cached)

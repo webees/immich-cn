@@ -244,6 +244,32 @@ def test_fetcher_revalidate_falls_back_to_cache_on_error(tmp_path: Path) -> None
     assert (tmp_path / "cache" / "demo.txt").read_bytes() == b"v1"
 
 
+@pytest.mark.parametrize("status", [401, 403, 404, 410])
+def test_fetcher_revalidate_rejects_permanent_client_errors(tmp_path: Path, status: int) -> None:
+    """上游明确拒绝或资源消失时，不能用本地旧缓存伪装成更新成功。"""
+
+    def ok(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"v1", headers={"etag": '"e1"'})
+
+    def rejected(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(status, content=b"permanent error")
+
+    spec = SourceSpec(name="demo", url="https://example.com/demo.txt", filename="demo.txt")
+    with Fetcher(tmp_path / "cache", client=httpx.Client(transport=httpx.MockTransport(ok))) as fetcher:
+        fetcher.fetch(spec)
+
+    with (
+        Fetcher(
+            tmp_path / "cache",
+            revalidate=True,
+            client=httpx.Client(transport=httpx.MockTransport(rejected)),
+        ) as fetcher,
+        pytest.raises(SourceError, match=f"HTTP {status}"),
+    ):
+        fetcher.fetch(spec)
+    assert (tmp_path / "cache" / "demo.txt").read_bytes() == b"v1"
+
+
 def test_fetcher_revalidate_ignores_empty_body(tmp_path: Path) -> None:
     """上游返回 200 但正文为空时必须保留本地缓存，不能被"假成功"覆盖。"""
 
