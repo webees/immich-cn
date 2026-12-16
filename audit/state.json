@@ -2,14 +2,14 @@
   "objective": "把完全独立实现的 immich-cn 推进为 Immich 中国本地化最高标准：中文地名与检索、行政层级、港澳台及海外边界、全自动数据更新发布、可追溯回滚、GHCR 签名清理，以及极简代码和文档；连续 50 轮 clean 后按三态交付",
   "schema": 2,
   "clean_rounds_required": 50,
-  "round": 542,
+  "round": 543,
   "consecutive_clean": 0,
   "totals": {
-    "findings": 335,
+    "findings": 336,
     "clean_rounds": 196,
     "p0": 0,
     "p1": 37,
-    "p2": 246,
+    "p2": 247,
     "p3": 57
   },
   "status": "active",
@@ -5479,6 +5479,16 @@
       "severity": "P2",
       "evidence": "`scripts/cleanup.py:717` 原先仅要求本地 dist 与远端至少有一个同名资产；构造 manifest 登记 7 个业务资产但本地仅保留 5 个、远端完整 7 个时，修复前仍输出“待删除 2 个”并调用两次删除（期望拒绝、实际误删）。修复后在 `scripts/cleanup.py:656` 删除前校验 v4 manifest 与本地文件集合、checksums 条目格式与名称集合完全一致，任一漂移均在首次远端删除前报错。负向用例修复前 `DID NOT RAISE CleanupError`、修复后拒绝且删除数为 0；真实 `data-2026-12-14` manifest 与 18 行 checksums 对 GitHub Release 19 个资产名称复验通过；`make check` 610 passed、89.63% coverage；PR #385 四项必需检查全绿，squash 合并为 335fd3b。",
       "pr": "https://github.com/webees/immich-cn/pull/385"
+    },
+    {
+      "round": 543,
+      "timestamp": "2026-12-16T10:20:00+08:00",
+      "focus": "上游永久客户端错误不得伪装成缓存命中",
+      "method": "M6 边界与异常输入",
+      "verdict": "findings",
+      "severity": "P2",
+      "evidence": "`src/immich_cn/fetching.py:238` 原先在缓存再校验时捕获所有 HTTPError 并直接返回本地缓存；`tests/test_fetching.py:247` 构造上游 401/403/404/410，修复前 4 个参数用例均 `DID NOT RAISE SourceError`（期望自动更新失败，实际旧数据静默冒充成功）。修复后在 `src/immich_cn/fetching.py:262` 仅对连接错误、408/425/429/5xx 与完整性异常回退缓存，401/403/404/410 等不可重试 4xx 抛出明确 SourceError 且保留旧缓存；`make check` 614 passed、89.57% coverage；PR #386 四项必需检查全绿，squash 合并为 d9a4cd3。",
+      "pr": "https://github.com/webees/immich-cn/pull/386"
     }
   ],
   "residual_risks": [
@@ -5514,7 +5524,8 @@
     "第 539 轮只保证适配器 `geoname_id` 多重集与规范数据集一致，不验证名称、坐标等其余列；128 位求和指纹仍有理论碰撞概率",
     "第 540 轮新增的稳定字段指纹不包含被本地化的名称列，也不包含规范数据集未保留的别名、海拔、时区与修改日期",
     "第 541 轮只建立 manifest.dataset 与数据集文件/assets 的契约；manifest 顶层 schemaVersion、tool、generatedAt、license、sources 等字段仍未逐项校验",
-    "第 542 轮在清理阶段只校验 manifest/checksums 的名称集合与格式，不重新计算本地制品摘要；文件字节损坏仍依赖构建前 check_artifacts"
+    "第 542 轮在清理阶段只校验 manifest/checksums 的名称集合与格式，不重新计算本地制品摘要；文件字节损坏仍依赖构建前 check_artifacts",
+    "第 543 轮只区分再校验时的永久 4xx；重定向循环等其他 HTTPError 仍回退旧缓存，后续可依据真实上游响应再收紧"
   ],
   "totalsSuperseded": {
     "asOf": "2026-10-07",
