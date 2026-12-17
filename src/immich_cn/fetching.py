@@ -393,7 +393,7 @@ class Fetcher:
                         f"{spec.name} 的 Content-Range 起点 {start} 与本地分片 {resume_from} 不符，"
                         "已丢弃分片改为完整重下"
                     )
-                if end < start or (total is not None and (total <= end or end != total - 1)):
+                if total is None or end < start or total <= end or end != total - 1:
                     _discard_part(part)
                     raise SourceError(
                         f"{spec.name} 的 Content-Range {raw_content_range!r} 不是完整尾部，已丢弃分片改为完整重下"

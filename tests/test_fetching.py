@@ -647,6 +647,49 @@ def test_fetcher_rejects_partial_content_range_and_redownloads(
     assert result.path.read_bytes() == payload
 
 
+def test_fetcher_rejects_206_with_unknown_total_and_redownloads(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """206 的完整长度未知时无法证明收到文件尾部，必须丢弃分片并完整重下。"""
+    monkeypatch.setattr("immich_cn.fetching.time.sleep", lambda _seconds: None)
+    payload = b"A" * 30
+    calls: list[str | None] = []
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    part = cache / "demo.bin.part"
+    part.write_bytes(payload[:10])
+    (cache / "demo.bin.part.meta").write_text(
+        json.dumps({"url": "https://example.com/demo.bin", "etag": '"v1"', "lastModified": ""}),
+        encoding="utf-8",
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.headers.get("range"))
+        if request.headers.get("range") is not None:
+            return httpx.Response(
+                206,
+                content=payload[10:20],
+                headers={
+                    "content-length": "10",
+                    "etag": '"v1"',
+                    "content-range": "bytes 10-19/*",
+                },
+            )
+        return httpx.Response(200, content=payload, headers={"content-length": "30", "etag": '"v1"'})
+
+    spec = SourceSpec(name="demo", url="https://example.com/demo.bin", filename="demo.bin")
+    with Fetcher(
+        cache,
+        retries=2,
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    ) as fetcher:
+        result = fetcher.fetch(spec)
+
+    assert calls == ["bytes=10-", None]
+    assert result.path.read_bytes() == payload
+
+
 def test_fetcher_accepts_correct_content_range(tmp_path: Path) -> None:
     """Content-Range 与分片对齐时正常续传（防止因噎废食）。"""
     total = b"A" * 20
