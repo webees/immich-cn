@@ -2,14 +2,14 @@
   "objective": "把完全独立实现的 immich-cn 推进为 Immich 中国本地化最高标准：中文地名与检索、行政层级、港澳台及海外边界、全自动数据更新发布、可追溯回滚、GHCR 签名清理，以及极简代码和文档；连续 50 轮 clean 后按三态交付",
   "schema": 2,
   "clean_rounds_required": 50,
-  "round": 543,
+  "round": 544,
   "consecutive_clean": 0,
   "totals": {
-    "findings": 336,
+    "findings": 337,
     "clean_rounds": 196,
     "p0": 0,
     "p1": 37,
-    "p2": 247,
+    "p2": 248,
     "p3": 57
   },
   "status": "active",
@@ -5489,6 +5489,16 @@
       "severity": "P2",
       "evidence": "`src/immich_cn/fetching.py:238` 原先在缓存再校验时捕获所有 HTTPError 并直接返回本地缓存；`tests/test_fetching.py:247` 构造上游 401/403/404/410，修复前 4 个参数用例均 `DID NOT RAISE SourceError`（期望自动更新失败，实际旧数据静默冒充成功）。修复后在 `src/immich_cn/fetching.py:262` 仅对连接错误、408/425/429/5xx 与完整性异常回退缓存，401/403/404/410 等不可重试 4xx 抛出明确 SourceError 且保留旧缓存；`make check` 614 passed、89.57% coverage；PR #386 四项必需检查全绿，squash 合并为 d9a4cd3。",
       "pr": "https://github.com/webees/immich-cn/pull/386"
+    },
+    {
+      "round": 544,
+      "timestamp": "2026-12-17T10:12:00+08:00",
+      "focus": "断点续传必须证明收到完整文件尾部",
+      "method": "M6 边界与异常输入",
+      "verdict": "findings",
+      "severity": "P2",
+      "evidence": "`src/immich_cn/fetching.py:396` 原先把 `Content-Range: bytes 10-19/*` 当作合法尾部，但总长度未知时无法证明 EOF；`tests/test_fetching.py:647` 用 30 字节真实文件和 10 字节分片构造该响应，修复前只请求一次 `bytes=10-` 就保存 20/30 字节并记录完成（期望丢弃分片、完整重下）。修复后仅在 206 明确给出总长度且结束位置等于 `total - 1` 时允许拼接，`*` 总长度会丢弃分片并完整重下；`make check` 615 passed、89.57% coverage；PR #387 四项必需检查全绿，squash 合并为 a5cfc29。",
+      "pr": "https://github.com/webees/immich-cn/pull/387"
     }
   ],
   "residual_risks": [
@@ -5525,7 +5535,8 @@
     "第 540 轮新增的稳定字段指纹不包含被本地化的名称列，也不包含规范数据集未保留的别名、海拔、时区与修改日期",
     "第 541 轮只建立 manifest.dataset 与数据集文件/assets 的契约；manifest 顶层 schemaVersion、tool、generatedAt、license、sources 等字段仍未逐项校验",
     "第 542 轮在清理阶段只校验 manifest/checksums 的名称集合与格式，不重新计算本地制品摘要；文件字节损坏仍依赖构建前 check_artifacts",
-    "第 543 轮只区分再校验时的永久 4xx；重定向循环等其他 HTTPError 仍回退旧缓存，后续可依据真实上游响应再收紧"
+    "第 543 轮只区分再校验时的永久 4xx；重定向循环等其他 HTTPError 仍回退旧缓存，后续可依据真实上游响应再收紧",
+    "第 544 轮能验证已知 total 的尾部连续性，但未固定摘要的动态源仍依赖上游 Content-Length、ETag 与协议响应可信"
   ],
   "totalsSuperseded": {
     "asOf": "2026-10-07",
