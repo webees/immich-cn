@@ -2,18 +2,18 @@
   "objective": "把完全独立实现的 immich-cn 推进为 Immich 中国本地化最高标准：中文地名与检索、行政层级、港澳台及海外边界、全自动数据更新发布、可追溯回滚、GHCR 签名清理，以及极简代码和文档；连续 50 轮 clean 后按三态交付",
   "schema": 2,
   "clean_rounds_required": 50,
-  "round": 544,
+  "round": 545,
   "consecutive_clean": 0,
   "totals": {
-    "findings": 337,
+    "findings": 338,
     "clean_rounds": 196,
     "p0": 0,
     "p1": 37,
-    "p2": 248,
+    "p2": 249,
     "p3": 57
   },
   "status": "active",
-  "last_method": "M6 边界与异常输入",
+  "last_method": "M3 负向制品实验",
   "focus_rotation": [
     "测试有效性（断言能否失败、覆盖是否真实）",
     "校验与阈值（恒真检查、阈值误判、边界翻转）",
@@ -5499,6 +5499,16 @@
       "severity": "P2",
       "evidence": "`src/immich_cn/fetching.py:396` 原先把 `Content-Range: bytes 10-19/*` 当作合法尾部，但总长度未知时无法证明 EOF；`tests/test_fetching.py:647` 用 30 字节真实文件和 10 字节分片构造该响应，修复前只请求一次 `bytes=10-` 就保存 20/30 字节并记录完成（期望丢弃分片、完整重下）。修复后仅在 206 明确给出总长度且结束位置等于 `total - 1` 时允许拼接，`*` 总长度会丢弃分片并完整重下；`make check` 615 passed、89.57% coverage；PR #387 四项必需检查全绿，squash 合并为 a5cfc29。",
       "pr": "https://github.com/webees/immich-cn/pull/387"
+    },
+    {
+      "round": 545,
+      "timestamp": "2026-12-19T10:18:00+08:00",
+      "focus": "清单与包内展示粒度必须一致",
+      "method": "M3 负向制品实验",
+      "verdict": "findings",
+      "severity": "P2",
+      "evidence": "`scripts/check_artifacts.py:149` 原先不读取 manifest.artifacts[].pattern，且 `:219` 只比对 build-info.json 的 stats；把 profile=admin2 的 artifact pattern 改成 `{admin_3}`、或把包内 variant.pattern 改成 `{admin_3}` 后，两个负向测试修复前均得到 `AssertionError: []`（期望报错、实际漏检）。修复后校验 pattern 合法且由 pattern 推导的 profile 与登记一致，并逐包核对 build-info.json.variant.pattern 与 manifest 一致；`make check` 617 passed、89.57% coverage；真实 Release data-2026-12-18-sha-a5cfc29 的 14 个 artifact 全部一致，admin2-default 包内与清单均为 `{admin_2}`；PR #390 四项必需检查全绿，squash 合并为 e408641。",
+      "pr": "https://github.com/webees/immich-cn/pull/390"
     }
   ],
   "residual_risks": [
@@ -5536,7 +5546,8 @@
     "第 541 轮只建立 manifest.dataset 与数据集文件/assets 的契约；manifest 顶层 schemaVersion、tool、generatedAt、license、sources 等字段仍未逐项校验",
     "第 542 轮在清理阶段只校验 manifest/checksums 的名称集合与格式，不重新计算本地制品摘要；文件字节损坏仍依赖构建前 check_artifacts",
     "第 543 轮只区分再校验时的永久 4xx；重定向循环等其他 HTTPError 仍回退旧缓存，后续可依据真实上游响应再收紧",
-    "第 544 轮能验证已知 total 的尾部连续性，但未固定摘要的动态源仍依赖上游 Content-Length、ETag 与协议响应可信"
+    "第 544 轮能验证已知 total 的尾部连续性，但未固定摘要的动态源仍依赖上游 Content-Length、ETag 与协议响应可信",
+    "第 545 轮校验了 artifact pattern 与 profile、build-info variant.pattern 的一致性；manifest artifact 的 full/scope/schema 与 canonical 文件名的全部投影尚未逐项交叉校验"
   ],
   "totalsSuperseded": {
     "asOf": "2026-10-07",
