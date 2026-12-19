@@ -22,9 +22,12 @@ from immich_cn.artifact_spec import (
     I18N_FILE,
     MANIFEST_FILE,
     PATTERNS_FILE,
+    profile_id,
     validate_artifact_id,
     validate_canonical_filename,
 )
+from immich_cn.display import validate_pattern
+from immich_cn.errors import ConfigError
 from immich_cn.localization import DEFAULT_STRIP_SUFFIXES, SPECIAL_ADMIN_TOP_LEVEL
 
 GEO_COLUMNS = 19
@@ -149,6 +152,21 @@ def check_manifest(dist: Path, errors: list[str]) -> None:
         artifact_id = str(artifact.get("id", ""))
         canonical_file = str(artifact.get("canonicalFile", ""))
         profile = str(artifact.get("profile", ""))
+        pattern = artifact.get("pattern")
+        if not isinstance(pattern, str) or not pattern:
+            errors.append(f"{MANIFEST_FILE} 的 artifact {artifact_id or canonical_file!r} 缺少字符串 pattern")
+        else:
+            try:
+                validate_pattern(pattern)
+            except ConfigError as error:
+                errors.append(f"{MANIFEST_FILE} 的 artifact pattern 不合法：{error}")
+            else:
+                actual_profile = profile_id(pattern)
+                if actual_profile != profile:
+                    errors.append(
+                        f"{MANIFEST_FILE} 的 artifact pattern {pattern!r} 与 profile 不一致："
+                        f"{actual_profile!r} != {profile!r}"
+                    )
         if not validate_artifact_id(artifact_id):
             errors.append(f"{MANIFEST_FILE} 含非法 artifact ID：{artifact_id!r}")
         if not validate_canonical_filename(canonical_file):
@@ -207,6 +225,14 @@ def check_published_stats(dist: Path, errors: list[str]) -> None:
     if not isinstance(expected, dict):
         errors.append(f"{MANIFEST_FILE} 缺少对象类型的 stats")
         return
+    pattern_by_file: dict[str, str] = {}
+    for artifact in manifest.get("artifacts", []):
+        if not isinstance(artifact, dict):
+            continue
+        file_name = artifact.get("file")
+        pattern = artifact.get("pattern")
+        if isinstance(file_name, str) and isinstance(pattern, str):
+            pattern_by_file[file_name] = pattern
     for asset in manifest.get("assets", []):
         if not isinstance(asset, dict) or asset.get("kind") != "geodata":
             continue
@@ -235,6 +261,17 @@ def check_published_stats(dist: Path, errors: list[str]) -> None:
             differing = sorted(key for key in set(expected) | set(actual) if expected.get(key) != actual.get(key))
             detail = ", ".join(differing[:5]) if differing else "未知字段"
             errors.append(f"{name} 的 build-info.json stats 与 manifest 不一致：{detail}")
+        variant = build_info.get("variant")
+        expected_pattern = pattern_by_file.get(name)
+        if not isinstance(variant, dict):
+            errors.append(f"{name} 的 build-info.json 缺少对象类型的 variant")
+        elif expected_pattern is None:
+            errors.append(f"{name} 的 build-info.json pattern 无法与 manifest 对拍")
+        elif variant.get("pattern") != expected_pattern:
+            errors.append(
+                f"{name} 的 build-info.json pattern 与 manifest 不一致："
+                f"{variant.get('pattern')!r} != {expected_pattern!r}"
+            )
 
 
 def _check_file_entry(dist: Path, entry: dict[str, object], errors: list[str]) -> None:
