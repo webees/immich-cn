@@ -2326,7 +2326,18 @@ def _make_dist(root: Path) -> Path:
     for name in (geodata_default.name, geodata_full.name):
         with zipfile.ZipFile(dist / name, "w") as archive:
             archive.writestr("geodata/cities500.txt", lines)
-            archive.writestr("geodata/build-info.json", json.dumps({"stats": stats}))
+            archive.writestr(
+                "geodata/build-info.json",
+                json.dumps(
+                    {
+                        "variant": {
+                            "pattern": "{admin_2}",
+                            "full": name == geodata_full.name,
+                        },
+                        "stats": stats,
+                    }
+                ),
+            )
             archive.writestr("geodata/NOTICE.txt", "GeoNames CC BY 4.0\n")
             archive.writestr("geodata/admin1CodesASCII.txt", "CN.22\t北京市\t北京市\t1816670\n")
             archive.writestr("geodata/admin2Codes.txt", "CN.22.11876380\t北京市\t北京市\t11876380\n")
@@ -2407,6 +2418,7 @@ def _make_dist(root: Path) -> Path:
     artifact_spec = [
         {
             "id": "immich-cn.geodata.admin2.default.v1",
+            "pattern": "{admin_2}",
             "file": geodata_default.name,
             "canonicalFile": "immich-cn-geodata-admin2-default-v1.zip",
             "profile": "admin2",
@@ -2416,6 +2428,7 @@ def _make_dist(root: Path) -> Path:
         },
         {
             "id": "immich-cn.geodata.admin2.full.v1",
+            "pattern": "{admin_2}",
             "file": geodata_full.name,
             "canonicalFile": "immich-cn-geodata-admin2-full-v1.zip",
             "profile": "admin2",
@@ -2527,6 +2540,39 @@ def test_check_artifacts_rejects_geodata_content_drift(tmp_path: Path, scope: st
     errors: list[str] = []
     check_artifacts.check_zips(dist, errors)
     assert any(f"cities500.txt 的内容指纹与规范数据集 {scope} 口径不一致" in error for error in errors), errors
+
+
+def test_check_artifacts_rejects_artifact_pattern_profile_drift(tmp_path: Path) -> None:
+    """清单 pattern 与稳定 profile 是同一展示粒度的两处投影，漂移必须失败。"""
+    dist = _make_dist(tmp_path)
+    manifest_path = dist / "immich-cn-manifest-json-v1.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["artifacts"][0]["pattern"] = "{admin_3}"
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+
+    errors: list[str] = []
+    check_artifacts.check_manifest(dist, errors)
+    assert any("pattern" in error and "profile" in error for error in errors), errors
+
+
+def test_check_artifacts_rejects_build_info_pattern_drift(tmp_path: Path) -> None:
+    """包内 build-info 的展示粒度必须与清单登记一致。"""
+    dist = _make_dist(tmp_path)
+    geodata = dist / "immich-cn-geodata-admin2-default-v1.zip"
+    replacement = tmp_path / "rewritten-build-info.zip"
+    with zipfile.ZipFile(geodata) as source, zipfile.ZipFile(replacement, "w") as target:
+        for info in source.infolist():
+            data = source.read(info.filename)
+            if info.filename == "geodata/build-info.json":
+                build_info = json.loads(data)
+                build_info["variant"]["pattern"] = "{admin_3}"
+                data = json.dumps(build_info).encode("utf-8")
+            target.writestr(info, data)
+    geodata.write_bytes(replacement.read_bytes())
+
+    errors: list[str] = []
+    check_artifacts.check_published_stats(dist, errors)
+    assert any("build-info.json" in error and "pattern" in error for error in errors), errors
 
 
 def test_check_artifacts_rejects_unregistered_dist_files(tmp_path: Path) -> None:
