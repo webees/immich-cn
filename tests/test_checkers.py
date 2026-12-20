@@ -2422,7 +2422,9 @@ def _make_dist(root: Path) -> Path:
             "file": geodata_default.name,
             "canonicalFile": "immich-cn-geodata-admin2-default-v1.zip",
             "profile": "admin2",
+            "full": False,
             "scope": "default",
+            "schemaVersion": 1,
             "sizeBytes": geodata_default.stat().st_size,
             "sha256": hashlib.sha256(geodata_default.read_bytes()).hexdigest(),
         },
@@ -2432,7 +2434,9 @@ def _make_dist(root: Path) -> Path:
             "file": geodata_full.name,
             "canonicalFile": "immich-cn-geodata-admin2-full-v1.zip",
             "profile": "admin2",
+            "full": True,
             "scope": "full",
+            "schemaVersion": 1,
             "sizeBytes": geodata_full.stat().st_size,
             "sha256": hashlib.sha256(geodata_full.read_bytes()).hexdigest(),
         },
@@ -2573,6 +2577,52 @@ def test_check_artifacts_rejects_build_info_pattern_drift(tmp_path: Path) -> Non
     errors: list[str] = []
     check_artifacts.check_published_stats(dist, errors)
     assert any("build-info.json" in error and "pattern" in error for error in errors), errors
+
+
+def test_check_artifacts_rejects_artifact_scope_projection_drift(tmp_path: Path) -> None:
+    """manifest 的 scope、full、ID 与规范文件名必须来自同一套投影。"""
+    dist = _make_dist(tmp_path)
+    manifest_path = dist / "immich-cn-manifest-json-v1.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["artifacts"][0]["scope"] = "full"
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+
+    errors: list[str] = []
+    check_artifacts.check_manifest(dist, errors)
+    assert any("scope" in error and "full" in error for error in errors), errors
+
+
+def test_check_artifacts_rejects_artifact_schema_projection_drift(tmp_path: Path) -> None:
+    """artifact schemaVersion 必须与稳定 ID、规范文件名闭环。"""
+    dist = _make_dist(tmp_path)
+    manifest_path = dist / "immich-cn-manifest-json-v1.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["artifacts"][0]["schemaVersion"] = 2
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+
+    errors: list[str] = []
+    check_artifacts.check_manifest(dist, errors)
+    assert any("schemaVersion" in error for error in errors), errors
+
+
+def test_check_artifacts_rejects_build_info_full_drift(tmp_path: Path) -> None:
+    """包内 build-info 的 default/full 范围必须与清单登记一致。"""
+    dist = _make_dist(tmp_path)
+    geodata = dist / "immich-cn-geodata-admin2-default-v1.zip"
+    replacement = tmp_path / "rewritten-build-info.zip"
+    with zipfile.ZipFile(geodata) as source, zipfile.ZipFile(replacement, "w") as target:
+        for info in source.infolist():
+            data = source.read(info.filename)
+            if info.filename == "geodata/build-info.json":
+                build_info = json.loads(data)
+                build_info["variant"]["full"] = True
+                data = json.dumps(build_info).encode("utf-8")
+            target.writestr(info, data)
+    geodata.write_bytes(replacement.read_bytes())
+
+    errors: list[str] = []
+    check_artifacts.check_published_stats(dist, errors)
+    assert any("build-info.json" in error and "full" in error for error in errors), errors
 
 
 def test_check_artifacts_rejects_unregistered_dist_files(tmp_path: Path) -> None:

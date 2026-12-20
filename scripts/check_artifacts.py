@@ -15,6 +15,7 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
+from immich_cn import artifact_spec
 from immich_cn.artifact_spec import (
     CHECKSUMS_FILE,
     DATASET_FILE,
@@ -23,6 +24,7 @@ from immich_cn.artifact_spec import (
     MANIFEST_FILE,
     PATTERNS_FILE,
     profile_id,
+    scope_name,
     validate_artifact_id,
     validate_canonical_filename,
 )
@@ -153,6 +155,7 @@ def check_manifest(dist: Path, errors: list[str]) -> None:
         canonical_file = str(artifact.get("canonicalFile", ""))
         profile = str(artifact.get("profile", ""))
         pattern = artifact.get("pattern")
+        pattern_valid = False
         if not isinstance(pattern, str) or not pattern:
             errors.append(f"{MANIFEST_FILE} 的 artifact {artifact_id or canonical_file!r} 缺少字符串 pattern")
         else:
@@ -161,12 +164,39 @@ def check_manifest(dist: Path, errors: list[str]) -> None:
             except ConfigError as error:
                 errors.append(f"{MANIFEST_FILE} 的 artifact pattern 不合法：{error}")
             else:
+                pattern_valid = True
                 actual_profile = profile_id(pattern)
                 if actual_profile != profile:
                     errors.append(
                         f"{MANIFEST_FILE} 的 artifact pattern {pattern!r} 与 profile 不一致："
                         f"{actual_profile!r} != {profile!r}"
                     )
+        full = artifact.get("full")
+        full_valid = isinstance(full, bool)
+        if not full_valid:
+            errors.append(f"{MANIFEST_FILE} 的 artifact {artifact_id or canonical_file!r} 的 full 不是布尔值")
+        scope = artifact.get("scope")
+        if not isinstance(scope, str) or scope not in {"default", "full"}:
+            errors.append(f"{MANIFEST_FILE} 的 artifact {artifact_id or canonical_file!r} 的 scope 不是 default/full")
+        elif full_valid and scope != scope_name(full):
+            errors.append(f"{MANIFEST_FILE} 的 artifact scope 与 full 不一致：{scope!r} != {scope_name(full)!r}")
+        schema_version = artifact.get("schemaVersion")
+        schema_valid = isinstance(schema_version, int) and not isinstance(schema_version, bool) and schema_version > 0
+        if not schema_valid:
+            errors.append(f"{MANIFEST_FILE} 的 artifact {artifact_id or canonical_file!r} 的 schemaVersion 不是正整数")
+        if pattern_valid and full_valid and schema_valid:
+            expected_id = artifact_spec.artifact_id(pattern, full, schema_version=schema_version)
+            if artifact_id != expected_id:
+                errors.append(
+                    f"{MANIFEST_FILE} 的 artifact ID 与 pattern/scope/schemaVersion 不一致："
+                    f"{artifact_id!r} != {expected_id!r}"
+                )
+            expected_canonical = artifact_spec.canonical_filename(pattern, full, schema_version=schema_version)
+            if canonical_file != expected_canonical:
+                errors.append(
+                    f"{MANIFEST_FILE} 的 canonicalFile 与 pattern/scope/schemaVersion 不一致："
+                    f"{canonical_file!r} != {expected_canonical!r}"
+                )
         if not validate_artifact_id(artifact_id):
             errors.append(f"{MANIFEST_FILE} 含非法 artifact ID：{artifact_id!r}")
         if not validate_canonical_filename(canonical_file):
@@ -225,14 +255,13 @@ def check_published_stats(dist: Path, errors: list[str]) -> None:
     if not isinstance(expected, dict):
         errors.append(f"{MANIFEST_FILE} 缺少对象类型的 stats")
         return
-    pattern_by_file: dict[str, str] = {}
+    artifact_by_file: dict[str, dict[str, object]] = {}
     for artifact in manifest.get("artifacts", []):
         if not isinstance(artifact, dict):
             continue
         file_name = artifact.get("file")
-        pattern = artifact.get("pattern")
-        if isinstance(file_name, str) and isinstance(pattern, str):
-            pattern_by_file[file_name] = pattern
+        if isinstance(file_name, str):
+            artifact_by_file[file_name] = artifact
     for asset in manifest.get("assets", []):
         if not isinstance(asset, dict) or asset.get("kind") != "geodata":
             continue
@@ -262,16 +291,24 @@ def check_published_stats(dist: Path, errors: list[str]) -> None:
             detail = ", ".join(differing[:5]) if differing else "未知字段"
             errors.append(f"{name} 的 build-info.json stats 与 manifest 不一致：{detail}")
         variant = build_info.get("variant")
-        expected_pattern = pattern_by_file.get(name)
+        expected_artifact = artifact_by_file.get(name)
         if not isinstance(variant, dict):
             errors.append(f"{name} 的 build-info.json 缺少对象类型的 variant")
-        elif expected_pattern is None:
+        elif expected_artifact is None:
             errors.append(f"{name} 的 build-info.json pattern 无法与 manifest 对拍")
-        elif variant.get("pattern") != expected_pattern:
-            errors.append(
-                f"{name} 的 build-info.json pattern 与 manifest 不一致："
-                f"{variant.get('pattern')!r} != {expected_pattern!r}"
-            )
+        else:
+            expected_pattern = expected_artifact.get("pattern")
+            if variant.get("pattern") != expected_pattern:
+                errors.append(
+                    f"{name} 的 build-info.json pattern 与 manifest 不一致："
+                    f"{variant.get('pattern')!r} != {expected_pattern!r}"
+                )
+            expected_full = expected_artifact.get("full")
+            actual_full = variant.get("full")
+            if not isinstance(actual_full, bool) or actual_full != expected_full:
+                errors.append(
+                    f"{name} 的 build-info.json full 与 manifest 不一致：{actual_full!r} != {expected_full!r}"
+                )
 
 
 def _check_file_entry(dist: Path, entry: dict[str, object], errors: list[str]) -> None:
