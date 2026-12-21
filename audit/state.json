@@ -2,14 +2,14 @@
   "objective": "把完全独立实现的 immich-cn 推进为 Immich 中国本地化最高标准：中文地名与检索、行政层级、港澳台及海外边界、全自动数据更新发布、可追溯回滚、GHCR 签名清理，以及极简代码和文档；连续 50 轮 clean 后按三态交付",
   "schema": 2,
   "clean_rounds_required": 50,
-  "round": 546,
+  "round": 547,
   "consecutive_clean": 0,
   "totals": {
-    "findings": 339,
+    "findings": 340,
     "clean_rounds": 196,
     "p0": 0,
     "p1": 37,
-    "p2": 250,
+    "p2": 251,
     "p3": 57
   },
   "status": "active",
@@ -5519,6 +5519,16 @@
       "severity": "P2",
       "evidence": "`scripts/check_artifacts.py:155` 原先不校验 artifact 的 scope/full/schemaVersion 与 id、canonicalFile 的投影闭环，且 `:264` 只比对 build-info 的 pattern/stats；把 scope 改反、schemaVersion 改为 2、或把包内 variant.full 改反后，三个负向测试修复前均得到 `AssertionError: []`（期望报错、实际漏检）。修复后校验 full/scope/schemaVersion 合法性并重新推导 artifact ID 与 canonical 文件名，同时逐包比对 variant.full；`make check` 620 passed、89.57% coverage；真实 Release data-2026-12-19 的 14 个 artifact 全部闭环，admin2-default 包内 variant.full=false 与清单一致；PR #391 四项必需检查全绿，squash 合并为 de39e67。",
       "pr": "https://github.com/webees/immich-cn/pull/391"
+    },
+    {
+      "round": 547,
+      "timestamp": "2026-12-21T10:06:12+08:00",
+      "focus": "包内人口阈值与生成时间必须与清单一致",
+      "method": "M3 负向制品实验",
+      "verdict": "findings",
+      "severity": "P2",
+      "evidence": "`scripts/check_artifacts.py:254` 原先只读取 manifest stats，且 `:293` 只比对 build-info 的 stats/pattern/full；把包内 variant.minPopulation 改为 101、或将 generatedAt 改到次日，两个负向测试修复前均得到 `AssertionError: []`（期望报错、实际漏检）。修复后校验 manifest generatedAt/config.minPopulation 类型，并逐包比对 build-info.json 的 variant.minPopulation 与 generatedAt；`make check` 622 passed、89.57% coverage；真实 Release data-2026-12-20 的 generatedAt 一致且 minPopulation 均为 100；PR #392 四项必需检查全绿，squash 合并为 33a7826。",
+      "pr": "https://github.com/webees/immich-cn/pull/392"
     }
   ],
   "residual_risks": [
@@ -5558,7 +5568,8 @@
     "第 543 轮只区分再校验时的永久 4xx；重定向循环等其他 HTTPError 仍回退旧缓存，后续可依据真实上游响应再收紧",
     "第 544 轮能验证已知 total 的尾部连续性，但未固定摘要的动态源仍依赖上游 Content-Length、ETag 与协议响应可信",
     "第 545 轮校验了 artifact pattern 与 profile、build-info variant.pattern 的一致性；manifest artifact 的 full/scope/schema 与 canonical 文件名的全部投影尚未逐项交叉校验",
-    "第 546 轮补齐 artifact 投影与 build-info variant.full 的一致性；包内 variant.minPopulation/generatedAt 与 manifest 配置及顶层生成时间仍未逐包对拍"
+    "第 546 轮补齐 artifact 投影与 build-info variant.full 的一致性；包内 variant.minPopulation/generatedAt 与 manifest 配置及顶层生成时间仍未逐包对拍",
+    "第 547 轮只核对 generatedAt 与 manifest 字段值一致，尚未校验其 ISO 8601 格式与 +08:00 时区"
   ],
   "totalsSuperseded": {
     "asOf": "2026-10-07",
