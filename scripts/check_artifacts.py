@@ -255,6 +255,15 @@ def check_published_stats(dist: Path, errors: list[str]) -> None:
     if not isinstance(expected, dict):
         errors.append(f"{MANIFEST_FILE} 缺少对象类型的 stats")
         return
+    expected_generated_at = manifest.get("generatedAt")
+    generated_at_valid = isinstance(expected_generated_at, str) and bool(expected_generated_at)
+    if not generated_at_valid:
+        errors.append(f"{MANIFEST_FILE} 的 generatedAt 不是非空字符串")
+    config = manifest.get("config")
+    expected_min_population = config.get("minPopulation") if isinstance(config, dict) else None
+    min_population_valid = isinstance(expected_min_population, int) and not isinstance(expected_min_population, bool)
+    if not min_population_valid:
+        errors.append(f"{MANIFEST_FILE} 的 config.minPopulation 不是整数")
     artifact_by_file: dict[str, dict[str, object]] = {}
     for artifact in manifest.get("artifacts", []):
         if not isinstance(artifact, dict):
@@ -309,6 +318,22 @@ def check_published_stats(dist: Path, errors: list[str]) -> None:
                 errors.append(
                     f"{name} 的 build-info.json full 与 manifest 不一致：{actual_full!r} != {expected_full!r}"
                 )
+            actual_min_population = variant.get("minPopulation")
+            if min_population_valid and (
+                not isinstance(actual_min_population, int)
+                or isinstance(actual_min_population, bool)
+                or actual_min_population != expected_min_population
+            ):
+                errors.append(
+                    f"{name} 的 build-info.json minPopulation 与 manifest 不一致："
+                    f"{actual_min_population!r} != {expected_min_population!r}"
+                )
+        actual_generated_at = build_info.get("generatedAt")
+        if generated_at_valid and actual_generated_at != expected_generated_at:
+            errors.append(
+                f"{name} 的 build-info.json generatedAt 与 manifest 不一致："
+                f"{actual_generated_at!r} != {expected_generated_at!r}"
+            )
 
 
 def _check_file_entry(dist: Path, entry: dict[str, object], errors: list[str]) -> None:
