@@ -2323,6 +2323,7 @@ def _make_dist(root: Path) -> Path:
     geodata_full = dist / "immich-cn-geodata-admin2-full-v1.zip"
     admin_entries = {"admin1": 1, "admin2": 1, "admin3": 0, "admin4": 0}
     stats = {"outputPlaces": 1, "adminEntries": admin_entries}
+    generated_at = "2026-12-20T19:02:39+08:00"
     for name in (geodata_default.name, geodata_full.name):
         with zipfile.ZipFile(dist / name, "w") as archive:
             archive.writestr("geodata/cities500.txt", lines)
@@ -2333,7 +2334,9 @@ def _make_dist(root: Path) -> Path:
                         "variant": {
                             "pattern": "{admin_2}",
                             "full": name == geodata_full.name,
+                            "minPopulation": 100,
                         },
+                        "generatedAt": generated_at,
                         "stats": stats,
                     }
                 ),
@@ -2454,6 +2457,8 @@ def _make_dist(root: Path) -> Path:
         json.dumps(
             {
                 "artifactSpecVersion": 4,
+                "generatedAt": generated_at,
+                "config": {"minPopulation": 100},
                 "artifacts": artifact_spec,
                 "assets": assets,
                 "patternsTable": patterns.name,
@@ -2623,6 +2628,46 @@ def test_check_artifacts_rejects_build_info_full_drift(tmp_path: Path) -> None:
     errors: list[str] = []
     check_artifacts.check_published_stats(dist, errors)
     assert any("build-info.json" in error and "full" in error for error in errors), errors
+
+
+def test_check_artifacts_rejects_build_info_min_population_drift(tmp_path: Path) -> None:
+    """包内 build-info 的人口阈值必须与清单 config 一致。"""
+    dist = _make_dist(tmp_path)
+    geodata = dist / "immich-cn-geodata-admin2-default-v1.zip"
+    replacement = tmp_path / "rewritten-build-info.zip"
+    with zipfile.ZipFile(geodata) as source, zipfile.ZipFile(replacement, "w") as target:
+        for info in source.infolist():
+            data = source.read(info.filename)
+            if info.filename == "geodata/build-info.json":
+                build_info = json.loads(data)
+                build_info["variant"]["minPopulation"] = 101
+                data = json.dumps(build_info).encode("utf-8")
+            target.writestr(info, data)
+    geodata.write_bytes(replacement.read_bytes())
+
+    errors: list[str] = []
+    check_artifacts.check_published_stats(dist, errors)
+    assert any("build-info.json" in error and "minPopulation" in error for error in errors), errors
+
+
+def test_check_artifacts_rejects_build_info_generated_at_drift(tmp_path: Path) -> None:
+    """包内 build-info 的生成时间必须与清单顶层 generatedAt 一致。"""
+    dist = _make_dist(tmp_path)
+    geodata = dist / "immich-cn-geodata-admin2-default-v1.zip"
+    replacement = tmp_path / "rewritten-build-info.zip"
+    with zipfile.ZipFile(geodata) as source, zipfile.ZipFile(replacement, "w") as target:
+        for info in source.infolist():
+            data = source.read(info.filename)
+            if info.filename == "geodata/build-info.json":
+                build_info = json.loads(data)
+                build_info["generatedAt"] = "2026-12-21T00:00:00+08:00"
+                data = json.dumps(build_info).encode("utf-8")
+            target.writestr(info, data)
+    geodata.write_bytes(replacement.read_bytes())
+
+    errors: list[str] = []
+    check_artifacts.check_published_stats(dist, errors)
+    assert any("build-info.json" in error and "generatedAt" in error for error in errors), errors
 
 
 def test_check_artifacts_rejects_unregistered_dist_files(tmp_path: Path) -> None:
