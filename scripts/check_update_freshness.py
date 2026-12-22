@@ -17,7 +17,8 @@
 - ``ok``：以上都不成立。
 
 「人工取消」单独建模：``cancelled`` 是操作者动作，不代表流水线故障，因此不会直接
-判失败，但也不会被当作成功——成功新鲜度仍由 ``stale_success`` 单独把关。
+判失败，但也不会被当作成功或抹掉此前最近一次有效完成运行的失败；成功新鲜度仍由
+``stale_success`` 单独把关。
 """
 
 from __future__ import annotations
@@ -96,7 +97,7 @@ def evaluate_freshness(
     last_scheduled = next((run for run in ordered if run.event == "schedule"), None)
     schedule_age_hours = None if last_scheduled is None else (now - last_scheduled.created_at).total_seconds() / 3600
 
-    def report(state: str, healthy: bool, detail: str) -> FreshnessReport:
+    def report(state: str, healthy: bool, detail: str, subject: RunRecord = newest) -> FreshnessReport:
         return FreshnessReport(
             state=state,
             healthy=healthy,
@@ -104,10 +105,10 @@ def evaluate_freshness(
             age_hours=age_hours,
             success_age_hours=success_age_hours,
             schedule_age_hours=schedule_age_hours,
-            run_id=newest.id,
-            conclusion=newest.conclusion,
-            event=newest.event,
-            created_at=newest.created_at.astimezone(UTC).isoformat(),
+            run_id=subject.id,
+            conclusion=subject.conclusion,
+            event=subject.event,
+            created_at=subject.created_at.astimezone(UTC).isoformat(),
         )
 
     max_age_hours = max_age.total_seconds() / 3600
@@ -131,6 +132,19 @@ def evaluate_freshness(
             f"最近一次运行 #{newest.id} 结论为 {newest.conclusion or 'unknown'}（{age_hours:.1f} 小时前）",
         )
     elif newest.conclusion == CANCELLED_CONCLUSION:
+        previous = next(
+            (run for run in ordered[1:] if run.status == "completed" and run.conclusion != CANCELLED_CONCLUSION),
+            None,
+        )
+        if previous is not None and previous.conclusion != "success":
+            previous_age_hours = (now - previous.created_at).total_seconds() / 3600
+            return report(
+                "failed",
+                False,
+                f"最近一次运行 #{newest.id} 被人工取消；此前最近一次有效完成运行 #{previous.id} "
+                f"结论为 {previous.conclusion or 'unknown'}（{previous_age_hours:.1f} 小时前）",
+                subject=previous,
+            )
         head = f"最近一次运行 #{newest.id} 被人工取消（{age_hours:.1f} 小时前）"
     else:
         head = f"最近一次运行成功：#{newest.id}，{age_hours:.1f} 小时前（{newest.event}）"
