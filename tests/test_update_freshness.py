@@ -137,6 +137,21 @@ def test_cancelled_run_with_recent_success_is_healthy() -> None:
     assert report.healthy is True
 
 
+def test_cancelled_run_does_not_mask_previous_failure() -> None:
+    """人工取消重跑不能抹掉此前仍待处理的失败记录。"""
+    report = evaluate(
+        [
+            run_at(10, 1.0, conclusion="cancelled", event="workflow_dispatch"),
+            run_at(9, 4.0, conclusion="failure"),
+            run_at(8, 10.0),
+        ]
+    )
+    assert report.state == "failed"
+    assert report.healthy is False
+    assert report.run_id == 9
+    assert "failure" in report.detail
+
+
 def test_running_without_recent_success_is_stale_success() -> None:
     """负向控制：正在跑不能掩盖长期没有成功。"""
     report = evaluate([run_at(5, 1.0, status="queued", conclusion=""), run_at(3, 200.0)])
