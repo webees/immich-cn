@@ -16,8 +16,9 @@
   ``workflow_dispatch`` 成功不能证明定时任务还活着，因此单独建模；
 - ``ok``：以上都不成立。
 
-「人工取消」单独建模：``cancelled`` 是操作者动作，不代表流水线故障，因此不会直接
-判失败，但也不会被当作成功或抹掉此前最近一次有效完成运行的失败；成功新鲜度仍由
+「人工取消」与「仍在运行」单独建模：``cancelled`` 是操作者动作，不代表流水线故障，
+因此不会直接判失败；新运行处于 ``in_progress``/``queued`` 也尚未证明恢复。二者都
+不会被当作成功，也不会抹掉此前最近一次有效完成运行的失败；成功新鲜度仍由
 ``stale_success`` 单独把关。
 """
 
@@ -111,6 +112,12 @@ def evaluate_freshness(
             created_at=subject.created_at.astimezone(UTC).isoformat(),
         )
 
+    def previous_effective() -> RunRecord | None:
+        return next(
+            (run for run in ordered[1:] if run.status == "completed" and run.conclusion != CANCELLED_CONCLUSION),
+            None,
+        )
+
     max_age_hours = max_age.total_seconds() / 3600
     if age > max_age:
         return report(
@@ -124,6 +131,17 @@ def evaluate_freshness(
     if newest.status != "completed":
         if age > stall_grace:
             return report("stalled", False, f"运行 #{newest.id} 已停留在 {newest.status} 状态 {age_hours:.1f} 小时")
+        previous = previous_effective()
+        if previous is not None and previous.conclusion != "success":
+            previous_age_hours = (now - previous.created_at).total_seconds() / 3600
+            return report(
+                "failed",
+                False,
+                f"最近一次运行 #{newest.id} 仍在 {newest.status}（{age_hours:.1f} 小时）；"
+                f"此前最近一次有效完成运行 #{previous.id} 结论为 {previous.conclusion or 'unknown'}"
+                f"（{previous_age_hours:.1f} 小时前）",
+                subject=previous,
+            )
         head = f"运行 #{newest.id} 仍在 {newest.status}（{age_hours:.1f} 小时）"
     elif newest.conclusion != "success" and newest.conclusion != CANCELLED_CONCLUSION:
         return report(
@@ -132,10 +150,7 @@ def evaluate_freshness(
             f"最近一次运行 #{newest.id} 结论为 {newest.conclusion or 'unknown'}（{age_hours:.1f} 小时前）",
         )
     elif newest.conclusion == CANCELLED_CONCLUSION:
-        previous = next(
-            (run for run in ordered[1:] if run.status == "completed" and run.conclusion != CANCELLED_CONCLUSION),
-            None,
-        )
+        previous = previous_effective()
         if previous is not None and previous.conclusion != "success":
             previous_age_hours = (now - previous.created_at).total_seconds() / 3600
             return report(

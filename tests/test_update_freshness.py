@@ -152,6 +152,21 @@ def test_cancelled_run_does_not_mask_previous_failure() -> None:
     assert "failure" in report.detail
 
 
+def test_running_does_not_mask_previous_failure() -> None:
+    """新运行仍在进行时尚未证明恢复，不能把此前未处理的失败改判为健康。"""
+    report = evaluate(
+        [
+            run_at(10, 0.5, status="in_progress", conclusion="", event="schedule"),
+            run_at(9, 4.0, conclusion="failure"),
+            run_at(8, 20.0),
+        ]
+    )
+    assert report.state == "failed"
+    assert report.healthy is False
+    assert report.run_id == 9
+    assert "failure" in report.detail
+
+
 def test_running_without_recent_success_is_stale_success() -> None:
     """负向控制：正在跑不能掩盖长期没有成功。"""
     report = evaluate([run_at(5, 1.0, status="queued", conclusion=""), run_at(3, 200.0)])
