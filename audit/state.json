@@ -2,14 +2,14 @@
   "objective": "把完全独立实现的 immich-cn 推进为 Immich 中国本地化最高标准：中文地名与检索、行政层级、港澳台及海外边界、全自动数据更新发布、可追溯回滚、GHCR 签名清理，以及极简代码和文档；连续 50 轮 clean 后按三态交付",
   "schema": 2,
   "clean_rounds_required": 50,
-  "round": 548,
+  "round": 549,
   "consecutive_clean": 0,
   "totals": {
-    "findings": 341,
+    "findings": 342,
     "clean_rounds": 196,
     "p0": 0,
     "p1": 37,
-    "p2": 252,
+    "p2": 253,
     "p3": 57
   },
   "status": "active",
@@ -5539,6 +5539,16 @@
       "severity": "P2",
       "evidence": "`scripts/check_update_freshness.py:127` 原先遇到最新 cancelled 只跳过失败判断，随后用更早 success 与 schedule 新鲜度返回健康；构造 `#10 cancelled(1h) -> #9 failure(4h) -> #8 success(10h)` 后，负向测试修复前断言 `failed` 得到 `ok`（期望报警、实际漏报）。修复后 cancelled 会回看最近一次非取消的 completed 运行，若为失败则返回 failed 并以该失败运行为报告主体；`make check` 623 passed、89.57% coverage；PR #393 四项必需检查全绿，squash 合并为 e92ac62。",
       "pr": "https://github.com/webees/immich-cn/pull/393"
+    },
+    {
+      "round": 549,
+      "timestamp": "2026-12-23T10:20:00+08:00",
+      "focus": "仍在运行不得掩盖此前失败",
+      "method": "M6 边界与异常输入",
+      "verdict": "findings",
+      "severity": "P2",
+      "evidence": "`scripts/check_update_freshness.py:124` 原先遇到最新 in_progress/queued 且仍在 stall_grace 内就跳过失败判断，随后用更早 success 与 schedule 新鲜度返回健康；构造 `#10 in_progress(0.5h) -> #9 failure(4h) -> #8 success(20h)` 后，负向测试修复前断言 `failed` 得到 `ok`（期望报警、实际漏报，监控作业还会据此自动关闭既有停摆告警）。修复后未完成运行与 cancelled 共用 previous_effective()，回看最近一次已完成且非取消的运行，若结论非 success 则返回 failed 并指向该失败运行；`make check` 624 passed、89.57% coverage；PR #394 四项必需检查全绿，squash 合并为 a059eda。",
+      "pr": "https://github.com/webees/immich-cn/pull/394"
     }
   ],
   "residual_risks": [
@@ -5580,7 +5590,8 @@
     "第 545 轮校验了 artifact pattern 与 profile、build-info variant.pattern 的一致性；manifest artifact 的 full/scope/schema 与 canonical 文件名的全部投影尚未逐项交叉校验",
     "第 546 轮补齐 artifact 投影与 build-info variant.full 的一致性；包内 variant.minPopulation/generatedAt 与 manifest 配置及顶层生成时间仍未逐包对拍",
     "第 547 轮只核对 generatedAt 与 manifest 字段值一致，尚未校验其 ISO 8601 格式与 +08:00 时区",
-    "第 548 轮修复 cancelled 掩盖此前失败；in_progress/queued 新运行在 stall_grace 内仍可暂时遮住上一次失败，直到该运行完成或超时"
+    "第 548 轮修复 cancelled 掩盖此前失败；in_progress/queued 新运行在 stall_grace 内仍可暂时遮住上一次失败，直到该运行完成或超时",
+    "第 549 轮让 in_progress/queued 在 stall_grace 内也回看最近一次有效完成运行来阻止掩盖失败；运行超过 stall_grace 仍统一归为 stalled，尚未区分可重试失败与真正卡死"
   ],
   "totalsSuperseded": {
     "asOf": "2026-10-07",
