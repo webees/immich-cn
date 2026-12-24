@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Literal, get_args
 
 from immich_cn import __version__
+from immich_cn.artifact_spec import validate_pattern_profiles
 from immich_cn.display import validate_pattern
 from immich_cn.errors import ConfigError
 
@@ -235,6 +236,7 @@ class BuildOptions:
             raise ConfigError("至少需要一个展示粒度变体")
         for pattern in self.patterns:
             validate_pattern(pattern)
+        validate_pattern_profiles(self.patterns)
 
     @property
     def sources_dir(self) -> Path:

@@ -110,3 +110,16 @@ def test_cli_extra_countries_are_deduplicated() -> None:
 def test_build_options_rejects_invalid_configuration(kwargs: dict[str, object], message: str) -> None:
     with pytest.raises(ConfigError, match=message):
         BuildOptions(**kwargs)
+
+
+@pytest.mark.parametrize(
+    "patterns",
+    [
+        ("{admin_2} {admin_3}", "{admin_2}-{admin_3}"),
+        ("{admin_2}", "{admin_2}"),
+    ],
+)
+def test_build_options_rejects_duplicate_pattern_profiles(patterns: tuple[str, ...]) -> None:
+    """不同字面量或重复参数只要映射同一 profile，就会并发覆盖同名制品。"""
+    with pytest.raises(ConfigError, match="profile"):
+        BuildOptions(patterns=patterns)

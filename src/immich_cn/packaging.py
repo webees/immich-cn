@@ -17,6 +17,7 @@ from immich_cn.artifact_spec import (
     PATTERNS_FILE,
     artifact_id,
     canonical_filename,
+    validate_pattern_profiles,
 )
 from immich_cn.dataset import DATASET_ARCHIVE, DATASET_FORMAT, DATASET_SCHEMA_VERSION, write_canonical_dataset
 from immich_cn.display import validate_pattern
@@ -58,6 +59,8 @@ def build_variants(patterns: tuple[str, ...]) -> list[Variant]:
     variants: list[Variant] = []
     for pattern in patterns:
         validate_pattern(pattern)
+    validate_pattern_profiles(patterns)
+    for pattern in patterns:
         variants.append(Variant(pattern=pattern, full=False))
         variants.append(Variant(pattern=pattern, full=True))
     return variants
