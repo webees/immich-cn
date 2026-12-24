@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from typing import Any
 
 from immich_cn.display import pattern_keys
@@ -26,6 +27,17 @@ def profile_id(pattern: str) -> str:
     if not keys:
         raise ConfigError(f"无法为 {pattern!r} 生成 profile ID")
     return "-".join(key.replace("admin_", "admin") for key in keys)
+
+
+def validate_pattern_profiles(patterns: Iterable[str]) -> None:
+    """拒绝映射到同一 profile 的展示粒度：它们会生成同名 canonical 制品。"""
+    seen: dict[str, str] = {}
+    for pattern in patterns:
+        profile = profile_id(pattern)
+        previous = seen.get(profile)
+        if previous is not None:
+            raise ConfigError(f"展示粒度 {previous!r} 与 {pattern!r} 共用 profile {profile!r}，会生成同名制品")
+        seen[profile] = pattern
 
 
 def scope_name(full: bool) -> str:

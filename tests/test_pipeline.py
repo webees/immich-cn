@@ -669,6 +669,12 @@ def test_build_variants_covers_full_axis() -> None:
     ]
 
 
+def test_build_variants_rejects_duplicate_profile_collision() -> None:
+    """两个展示粒度映射到同一 profile 时会生成同名 zip，必须在打包前拒绝。"""
+    with pytest.raises(ConfigError, match="profile"):
+        build_variants(("{admin_2} {admin_3}", "{admin_2}-{admin_3}"))
+
+
 def _make_tarball(path: Path, members: dict[str, bytes]) -> None:
     with tarfile.open(path, "w:gz") as tar:
         for name, payload in members.items():
