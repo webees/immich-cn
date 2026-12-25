@@ -66,6 +66,54 @@ def test_write_admin_file_includes_place_referenced_codes(tmp_path: Path) -> Non
     assert not any(line.startswith("DE.02.091\t不应覆盖") for line in lines)
 
 
+def test_full_variant_admin_tables_cover_full_only_places(build_options: BuildOptions) -> None:
+    """full 专属地点引用的 admin2 代码也要进入 admin2Codes，否则 Immich 解析为 null。"""
+    sources = build_options.work_dir / "sources"
+    admin2_path = sources / "admin2Codes.txt"
+    write_lines(
+        admin2_path,
+        [
+            *admin2_path.read_text(encoding="utf-8").splitlines(),
+            # 模拟真实数据里跨省错配的 admin1：只有同省后缀唯一时才能恢复名称。
+            "CN.99.NEW\tXin City\tXin City\t9900",
+        ],
+    )
+    cn_path = sources / "CN.txt"
+    write_lines(
+        cn_path,
+        [
+            *cn_path.read_text(encoding="utf-8").splitlines(),
+            geo_row(
+                9102,
+                "Xin Village",
+                alternates="新村",
+                latitude="31.60",
+                longitude="121.00",
+                admin1="04",
+                admin2="NEW",
+                population=0,
+            ),
+        ],
+    )
+    alternate_path = sources / "alternateNamesV2.txt"
+    write_lines(
+        alternate_path,
+        [
+            *alternate_path.read_text(encoding="utf-8").splitlines(),
+            alternate_row(150, 9900, "zh", "新市", preferred=True),
+        ],
+    )
+
+    result = run_build(build_options)
+    package_all(build_options, result)
+
+    lines = (result.geodata_dir / "admin2Codes.txt").read_text(encoding="utf-8").splitlines()
+    assert "CN.04.NEW\t新市\t新市\t" in lines
+    with zipfile.ZipFile(build_options.dist_dir / "immich-cn-geodata-admin2-full-v1.zip") as archive:
+        full_lines = archive.read("geodata/admin2Codes.txt").decode("utf-8").splitlines()
+    assert "CN.04.NEW\t新市\t新市\t" in full_lines
+
+
 def test_place_admin1_mismatch_recovers_unique_admin2_suffix(
     build_options: BuildOptions,
 ) -> None:

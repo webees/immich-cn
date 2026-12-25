@@ -735,9 +735,20 @@ def _emit_geodata(
     generated_at: str,
 ) -> None:
     geodata_dir.mkdir(parents=True, exist_ok=True)
-    # 先写地点行，同时收集它们引用到的行政代码：上游代码表没收录、但地点行会引用的代码
-    # 必须补进 adminN 表，否则 Immich 会把对应行的 admin1Name/admin2Name 写成 null。
+    # adminN 表由 default/full 变体共用，必须覆盖 full 变体将写出的全部地点；
+    # 否则 full 专属地点引用的行政区代码没有表项，Immich 会写成 null。
+    # 上游代码表没收录、但地点行会引用的代码同样要补进来。
     admin_areas: dict[tuple[int, str], str] = {}
+    for place in iter_output_places(
+        cities500=cities500,
+        extra_file=extra_file,
+        min_population=min_population,
+        full=True,
+    ):
+        names = levels.get(place.geoname_id)
+        for level, code, name in iter_admin_areas(place, names):
+            admin_areas.setdefault((level, code), name)
+
     with (geodata_dir / "cities500.txt").open("w", encoding="utf-8") as sink:
         for place in iter_output_places(
             cities500=cities500,
@@ -752,8 +763,6 @@ def _emit_geodata(
                 place.columns[1] = name
                 place.columns[2] = name
             sink.write(place.to_line() + "\n")
-            for level, code, name in iter_admin_areas(place, names):
-                admin_areas.setdefault((level, code), name)
 
     # 港澳在 GeoNames 中以区/堂区作为 admin1，但 Immich 会把 admin1Name 当作"省/州"展示，
     # 因此文件里统一写特别行政区名称（区级信息仍保留在 place 层级的 admin_2/admin_3）。

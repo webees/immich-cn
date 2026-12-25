@@ -718,7 +718,7 @@ def _adapter_admin_names(geodata: Path) -> dict[tuple[int, str], str]:
 
 
 def check_admin_area_consistency(dist: Path, errors: list[str]) -> None:
-    """规范数据集与 Immich 适配器必须给出同一份行政层级名称。
+    """规范数据集与全部 Immich 适配器变体必须给出同一份行政层级名称。
 
     两者由同一次构建产出，规范数据集是事实源。唯一的例外是 HK/MO 的 level-1：GeoNames
     把区/堂区当作 admin1，而 Immich 会把 admin1Name 当"省/州"展示，因此适配器按
@@ -726,19 +726,17 @@ def check_admin_area_consistency(dist: Path, errors: list[str]) -> None:
     两份制品已经不来自同一次构建，必须失败而不是任其漂移。
     """
     dataset = dist / DATASET_FILE
-    candidates = sorted(dist.glob("immich-cn-geodata-*-default-v1.zip"))
+    candidates = sorted(dist.glob("immich-cn-geodata-*-v1.zip"))
     if not dataset.exists() or not candidates:
         return  # 缺件由 check_required_files / check_dataset 负责报错
-    geodata = candidates[0]
     try:
         dataset_admin = _dataset_admin_areas(dataset)
         place_admin = _dataset_place_admin_names(dataset)
-        adapter_admin = _adapter_admin_names(geodata)
     except (zipfile.BadZipFile, OSError, sqlite3.Error, UnicodeDecodeError, KeyError) as error:
-        errors.append(f"无法比对 admin 层级一致性（{geodata.name} vs {DATASET_FILE}）：{error}")
+        errors.append(f"无法读取规范数据集的 admin 层级（{DATASET_FILE}）：{error}")
         return
-    if not dataset_admin or not adapter_admin:
-        errors.append("admin 层级一致性检查没有可比较的数据，护栏可能已失效")
+    if not dataset_admin or not place_admin:
+        errors.append("admin 层级一致性检查没有可比较的规范数据，护栏可能已失效")
         return
 
     invalid: list[str] = []
@@ -758,30 +756,42 @@ def check_admin_area_consistency(dist: Path, errors: list[str]) -> None:
     if invalid:
         errors.append(f"规范数据集 admin_areas 有 {len(invalid)} 个名称无法由地点记录推导：" + "；".join(invalid[:5]))
 
-    mismatches: list[str] = []
-    for (level, code), adapter_name in sorted(adapter_admin.items()):
-        dataset_name = dataset_admin.get((level, code))
-        if dataset_name is None or dataset_name == adapter_name:
+    for geodata in candidates:
+        try:
+            adapter_admin = _adapter_admin_names(geodata)
+        except (zipfile.BadZipFile, OSError, UnicodeDecodeError, KeyError) as error:
+            errors.append(f"无法比对 admin 层级一致性（{geodata.name} vs {DATASET_FILE}）：{error}")
             continue
-        country = code.split(".")[0]
-        override = SPECIAL_ADMIN_TOP_LEVEL.get(country)
-        if level == 1 and override is not None and adapter_name == override:
+        if not adapter_admin:
+            errors.append(f"{geodata.name} 的 admin 层级一致性检查没有可比较的数据，护栏可能已失效")
             continue
-        mismatches.append(f"{code}: dataset={dataset_name!r} adapter={adapter_name!r}")
-    if mismatches:
-        errors.append(
-            f"规范数据集与 Immich 适配器的 admin 名称有 {len(mismatches)} 处未记录差异："
-            + "；".join(mismatches[:5])
-            + "（只允许 HK/MO 的 level-1 显式覆盖）"
-        )
 
-    for country, expected in sorted(SPECIAL_ADMIN_TOP_LEVEL.items()):
-        codes = [code for level, code in adapter_admin if level == 1 and code.startswith(f"{country}.")]
-        if not codes:
-            continue
-        wrong = [code for code in codes if adapter_admin[(1, code)] != expected]
-        if wrong:
-            errors.append(f"{country} 的 admin1 特别行政区覆盖未生效：{wrong[:3]} 的名称不是 {expected!r}")
+        mismatches: list[str] = []
+        for (level, code), adapter_name in sorted(adapter_admin.items()):
+            dataset_name = dataset_admin.get((level, code))
+            if dataset_name is None or dataset_name == adapter_name:
+                continue
+            country = code.split(".")[0]
+            override = SPECIAL_ADMIN_TOP_LEVEL.get(country)
+            if level == 1 and override is not None and adapter_name == override:
+                continue
+            mismatches.append(f"{code}: dataset={dataset_name!r} adapter={adapter_name!r}")
+        if mismatches:
+            errors.append(
+                f"{geodata.name} 与规范数据集的 admin 名称有 {len(mismatches)} 处未记录差异："
+                + "；".join(mismatches[:5])
+                + "（只允许 HK/MO 的 level-1 显式覆盖）"
+            )
+
+        for country, expected in sorted(SPECIAL_ADMIN_TOP_LEVEL.items()):
+            codes = [code for level, code in adapter_admin if level == 1 and code.startswith(f"{country}.")]
+            if not codes:
+                continue
+            wrong = [code for code in codes if adapter_admin[(1, code)] != expected]
+            if wrong:
+                errors.append(
+                    f"{geodata.name} 的 {country} admin1 特别行政区覆盖未生效：{wrong[:3]} 的名称不是 {expected!r}"
+                )
 
 
 def check_admin_code_resolution(dist: Path, errors: list[str]) -> None:
@@ -790,35 +800,35 @@ def check_admin_code_resolution(dist: Path, errors: list[str]) -> None:
     Immich 用 ``${country}.${admin1}``（admin1Name）与 ``${country}.${admin1}.${admin2}``
     （admin2Name）做键；缺条目的行会写入 ``null``，按该行政区名检索就会落空。
     """
-    candidates = sorted(dist.glob("immich-cn-geodata-*-default-v1.zip"))
+    candidates = sorted(dist.glob("immich-cn-geodata-*-v1.zip"))
     if not candidates:
         return  # 缺件由 check_required_files / check_zips 负责报错
-    geodata = candidates[0]
-    unresolved1: dict[str, int] = {}
-    unresolved2: dict[str, int] = {}
-    try:
-        names = _adapter_admin_names(geodata)
-        with zipfile.ZipFile(geodata) as archive, archive.open("geodata/cities500.txt") as handle:
-            for raw_line in handle:
-                fields = raw_line.decode("utf-8").rstrip("\n").split("\t")
-                if len(fields) < 19:
-                    continue
-                country, admin1, admin2 = fields[8], fields[10], fields[11]
-                if admin1 and (1, f"{country}.{admin1}") not in names:
-                    key = f"{country}.{admin1}"
-                    unresolved1[key] = unresolved1.get(key, 0) + 1
-                if admin2 and (2, f"{country}.{admin1}.{admin2}") not in names:
-                    key = f"{country}.{admin1}.{admin2}"
-                    unresolved2[key] = unresolved2.get(key, 0) + 1
-    except (zipfile.BadZipFile, OSError, UnicodeDecodeError, KeyError) as error:
-        errors.append(f"无法校验行政代码可解析性（{geodata.name}）：{error}")
-        return
-    if unresolved1 or unresolved2:
-        samples = "、".join(sorted(unresolved1)[:3] + sorted(unresolved2)[:3])
-        errors.append(
-            f"{geodata.name} 有 {len(unresolved1) + len(unresolved2)} 个行政代码无法解析"
-            f"（admin1 {sum(unresolved1.values())} 行、admin2 {sum(unresolved2.values())} 行）：{samples}"
-        )
+    for geodata in candidates:
+        unresolved1: dict[str, int] = {}
+        unresolved2: dict[str, int] = {}
+        try:
+            names = _adapter_admin_names(geodata)
+            with zipfile.ZipFile(geodata) as archive, archive.open("geodata/cities500.txt") as handle:
+                for raw_line in handle:
+                    fields = raw_line.decode("utf-8").rstrip("\n").split("\t")
+                    if len(fields) < 19:
+                        continue
+                    country, admin1, admin2 = fields[8], fields[10], fields[11]
+                    if admin1 and (1, f"{country}.{admin1}") not in names:
+                        key = f"{country}.{admin1}"
+                        unresolved1[key] = unresolved1.get(key, 0) + 1
+                    if admin2 and (2, f"{country}.{admin1}.{admin2}") not in names:
+                        key = f"{country}.{admin1}.{admin2}"
+                        unresolved2[key] = unresolved2.get(key, 0) + 1
+        except (zipfile.BadZipFile, OSError, UnicodeDecodeError, KeyError) as error:
+            errors.append(f"无法校验行政代码可解析性（{geodata.name}）：{error}")
+            continue
+        if unresolved1 or unresolved2:
+            samples = "、".join(sorted(unresolved1)[:3] + sorted(unresolved2)[:3])
+            errors.append(
+                f"{geodata.name} 有 {len(unresolved1) + len(unresolved2)} 个行政代码无法解析"
+                f"（admin1 {sum(unresolved1.values())} 行、admin2 {sum(unresolved2.values())} 行）：{samples}"
+            )
 
 
 def check_zip_members(path: Path, archive: zipfile.ZipFile, errors: list[str]) -> None:
