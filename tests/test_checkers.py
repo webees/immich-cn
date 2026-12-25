@@ -2231,6 +2231,23 @@ def _admin_dist(
     return dist
 
 
+def _write_admin_archive(
+    path: Path,
+    *,
+    admin1_rows: list[tuple[str, str]],
+    admin2_rows: list[tuple[str, str]],
+) -> None:
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr(
+            "geodata/admin1CodesASCII.txt",
+            "".join(f"{code}\t{name}\t{name}\t\n" for code, name in admin1_rows),
+        )
+        archive.writestr(
+            "geodata/admin2Codes.txt",
+            "".join(f"{code}\t{name}\t{name}\t\n" for code, name in admin2_rows),
+        )
+
+
 def test_check_artifacts_admin_area_consistency_passes_on_identical_tables(tmp_path: Path) -> None:
     dist = _admin_dist(
         tmp_path,
@@ -2278,6 +2295,24 @@ def test_check_artifacts_admin_area_consistency_detects_undocumented_drift(tmp_p
     errors: list[str] = []
     check_artifacts.check_admin_area_consistency(dist, errors)
     assert any("未记录差异" in error for error in errors), errors
+
+
+def test_check_artifacts_admin_area_consistency_detects_full_variant_drift(tmp_path: Path) -> None:
+    """full 适配器的 admin 表漂移也必须被发现，不能只核对 default。"""
+    dist = _admin_dist(
+        tmp_path,
+        dataset_rows=[(1, "CN.04", "江苏省"), (2, "CN.04.SZ", "苏州市")],
+        admin1_rows=[("CN.04", "江苏省")],
+        admin2_rows=[("CN.04.SZ", "苏州市")],
+    )
+    _write_admin_archive(
+        dist / "immich-cn-geodata-admin2-full-v1.zip",
+        admin1_rows=[("CN.04", "江苏省")],
+        admin2_rows=[("CN.04.SZ", "苏州")],
+    )
+    errors: list[str] = []
+    check_artifacts.check_admin_area_consistency(dist, errors)
+    assert any("full-v1.zip" in error and "未记录差异" in error for error in errors), errors
 
 
 def test_check_artifacts_admin_area_consistency_detects_admin2_suffix_drift(tmp_path: Path) -> None:
@@ -2867,6 +2902,30 @@ def test_check_artifacts_requires_admin_codes_to_resolve(tmp_path: Path) -> None
     errors = []
     check_artifacts.check_admin_code_resolution(dist, errors)
     assert any("无法解析" in error for error in errors), errors
+
+
+def test_check_artifacts_requires_admin_codes_to_resolve_in_full_variant(tmp_path: Path) -> None:
+    """full 适配器引用无法解析的行政代码也必须失败。"""
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    fields = [""] * 19
+    fields[0] = "1"
+    fields[8] = "CN"
+    fields[10] = "22"
+    fields[11] = "11876380"
+    entry = "\t".join(fields) + "\n"
+    with zipfile.ZipFile(dist / "immich-cn-geodata-admin2-default-v1.zip", "w") as archive:
+        archive.writestr("geodata/cities500.txt", entry)
+        archive.writestr("geodata/admin1CodesASCII.txt", "CN.22\t北京市\t北京市\t1816670\n")
+        archive.writestr("geodata/admin2Codes.txt", "CN.22.11876380\t北京市\t北京市\t11876380\n")
+    with zipfile.ZipFile(dist / "immich-cn-geodata-admin2-full-v1.zip", "w") as archive:
+        archive.writestr("geodata/cities500.txt", entry)
+        archive.writestr("geodata/admin1CodesASCII.txt", "CN.22\t北京市\t北京市\t1816670\n")
+        archive.writestr("geodata/admin2Codes.txt", "")
+
+    errors: list[str] = []
+    check_artifacts.check_admin_code_resolution(dist, errors)
+    assert any("full-v1.zip" in error and "无法解析" in error for error in errors), errors
 
 
 @pytest.mark.parametrize("table", ["countries", "admin_areas"])
