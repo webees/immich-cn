@@ -2,14 +2,14 @@
   "objective": "把完全独立实现的 immich-cn 推进为 Immich 中国本地化最高标准：中文地名与检索、行政层级、港澳台及海外边界、全自动数据更新发布、可追溯回滚、GHCR 签名清理，以及极简代码和文档；连续 50 轮 clean 后按三态交付",
   "schema": 2,
   "clean_rounds_required": 50,
-  "round": 550,
+  "round": 551,
   "consecutive_clean": 0,
   "totals": {
-    "findings": 343,
+    "findings": 344,
     "clean_rounds": 196,
     "p0": 0,
     "p1": 37,
-    "p2": 254,
+    "p2": 255,
     "p3": 57
   },
   "status": "active",
@@ -5559,6 +5559,16 @@
       "severity": "P2",
       "evidence": "`src/immich_cn/settings.py:239` 与 `src/immich_cn/packaging.py:57` 原先接受映射同一 profile 的多个展示粒度；`build_variants((\"{admin_2} {admin_3}\", \"{admin_2}-{admin_3}\"))` 返回 4 个变体但只有 2 个不同文件名（default/full 各被两个变体占用），打包会并发覆盖同名 zip 并在 manifest 产生重复 artifact ID。修复前新增 `BuildOptions` 与 `build_variants` 回归断言均报 `DID NOT RAISE ConfigError`；修复后在 `src/immich_cn/artifact_spec.py:32` 新增 `validate_pattern_profiles` 并在 settings/packaging 两处入口调用，冲突直接报 ConfigError；`make check` 627 passed、89.62% coverage；PR #395 四项必需检查全绿，squash 合并为 32cda0c。",
       "pr": "https://github.com/webees/immich-cn/pull/395"
+    },
+    {
+      "round": 551,
+      "timestamp": "2026-12-25T10:25:00+08:00",
+      "focus": "full 变体行政代码补齐与全变体门禁",
+      "method": "M6 边界与异常输入",
+      "verdict": "findings",
+      "severity": "P2",
+      "evidence": "`src/immich_cn/pipeline.py:257` 只按 default 范围生成共用 admin1/admin2 表，`src/immich_cn/packaging.py:191` 却把同一份表复制进 full 变体；真实 `data-2026-12-24` 的 admin2-full 有 129 个行政代码、959 行无法解析（admin1 0 行、admin2 959 行，样例 CN.01.1304），规范数据集 `CN.01.1304` 为“邯郸市”且 full 行 1803576 引用该代码，但 full `admin2Codes.txt` 无此条；同时 `scripts/check_artifacts.py:720,797` 原先只检查 candidates[0]（default），3 个新增负向用例修复前均漏检。修复为按 full=True 超集收集 admin_areas，并让一致性/解析检查遍历全部 geodata 变体且错误带归档名；`make check` 630 passed、89.63% coverage；PR #396 四项必需检查全绿，squash 合并为 b335611。",
+      "pr": "https://github.com/webees/immich-cn/pull/396"
     }
   ],
   "residual_risks": [
@@ -5602,7 +5612,8 @@
     "第 547 轮只核对 generatedAt 与 manifest 字段值一致，尚未校验其 ISO 8601 格式与 +08:00 时区",
     "第 548 轮修复 cancelled 掩盖此前失败；in_progress/queued 新运行在 stall_grace 内仍可暂时遮住上一次失败，直到该运行完成或超时",
     "第 549 轮让 in_progress/queued 在 stall_grace 内也回看最近一次有效完成运行来阻止掩盖失败；运行超过 stall_grace 仍统一归为 stalled，尚未区分可重试失败与真正卡死",
-    "第 550 轮新增的重复 profile 校验只覆盖配置与打包入口；若绕过 BuildOptions 直接构造底层 Variant 或手工拼接 manifest，仍依赖 check_artifacts 的重复 artifact ID 检查兜底"
+    "第 550 轮新增的重复 profile 校验只覆盖配置与打包入口；若绕过 BuildOptions 直接构造底层 Variant 或手工拼接 manifest，仍依赖 check_artifacts 的重复 artifact ID 检查兜底",
+    "第 551 轮让 admin1/admin2 表覆盖 full 超集并检查全部 geodata 变体，校验成本增加了对所有 full 归档的解压读取；admin3/admin4 仍只保存在地点列中，适配层没有独立解析表，当前门禁只覆盖 admin1/admin2 解析"
   ],
   "totalsSuperseded": {
     "asOf": "2026-10-07",
