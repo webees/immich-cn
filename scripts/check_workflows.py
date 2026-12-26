@@ -448,6 +448,16 @@ def check_cleanup_workflow(path: Path, workflow: dict[str, Any], errors: list[st
     if "actions: write" not in text or "packages: write" not in text or "contents: write" not in text:
         errors.append(f"{path} 缺少 Actions/Release/Packages 清理所需权限")
     jobs = workflow.get("jobs") or {}
+    resolver = jobs.get("resolve-previous-failure") if isinstance(jobs, dict) else None
+    if not isinstance(resolver, dict):
+        errors.append(f"{path} 缺少 cleanup 成功后的告警收敛 job")
+    else:
+        condition = str(resolver.get("if", ""))
+        if any(token not in condition for token in ("success()", "schedule", "inputs.apply")):
+            errors.append(
+                f"{path}:resolve-previous-failure 条件必须限定 schedule 或 inputs.apply，"
+                "否则手工 dry-run 成功也会关闭此前失败告警"
+            )
     notifier = jobs.get("notify-failure") if isinstance(jobs, dict) else None
     if not isinstance(notifier, dict) or "failure()" not in str(notifier.get("if", "")):
         errors.append(f"{path} 缺少 cleanup 失败告警 job")
