@@ -1686,6 +1686,20 @@ def test_check_workflows_requires_cleanup_failure_notifier(repo_copy: Path) -> N
     assert "缺少 cleanup 失败告警 job" in result.stdout
 
 
+def test_check_workflows_rejects_cleanup_dry_run_closing_failure_issue(repo_copy: Path) -> None:
+    """手工 dry-run 成功不得收敛此前的清理失败告警，只有实际执行或定时运行才算恢复。"""
+    workflow = repo_copy / ".github" / "workflows" / "cleanup.yml"
+    mutate(
+        workflow,
+        "  resolve-previous-failure:\n    name: Resolve Previous Failure\n    needs: cleanup\n"
+        "    if: success() && (github.event_name == 'schedule' || inputs.apply == true)\n",
+        "  resolve-previous-failure:\n    name: Resolve Previous Failure\n    needs: cleanup\n    if: success()\n",
+    )
+    result = run_checker(repo_copy, "check_workflows.py")
+    assert result.returncode == 1
+    assert "dry-run" in result.stdout
+
+
 def test_check_workflows_requires_cleanup_notifier_issue_permission(repo_copy: Path) -> None:
     """缺少 issues: write 时告警步骤会失败，护栏必须直接拦下。"""
     workflow = repo_copy / ".github" / "workflows" / "cleanup.yml"

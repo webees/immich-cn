@@ -140,7 +140,7 @@ jobs:
   resolve-previous-failure:
     name: Resolve Previous Failure
     needs: cleanup
-    if: success()
+    if: success() && (github.event_name == 'schedule' || inputs.apply == true)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
