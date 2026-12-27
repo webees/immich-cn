@@ -3001,6 +3001,30 @@ def test_check_artifacts_rejects_dataset_place_count_drift(tmp_path: Path) -> No
     assert any("manifest.stats.outputPlaces" in error for error in errors), errors
 
 
+def test_check_artifacts_rejects_unlinked_place_names(tmp_path: Path) -> None:
+    """places 与 place_names 数量相同时，仍必须逐个 geoname_id 一一对应。"""
+    dist = _make_dist(tmp_path)
+    dataset = dist / "immich-cn-dataset-sqlite-v1.zip"
+    database = tmp_path / "patched.sqlite"
+    with zipfile.ZipFile(dataset) as archive:
+        database.write_bytes(archive.read("immich-cn-dataset-v1.sqlite"))
+    connection = sqlite3.connect(database)
+    try:
+        connection.execute("UPDATE place_names SET geoname_id = 2 WHERE geoname_id = 1")
+        connection.commit()
+    finally:
+        connection.close()
+    with zipfile.ZipFile(dataset, "w") as archive:
+        archive.write(database, "immich-cn-dataset-v1.sqlite")
+        archive.writestr("schema.json", json.dumps({"format": "immich-cn.dataset/1", "schemaVersion": 1}))
+        archive.writestr("NOTICE.txt", "GeoNames CC BY 4.0\n")
+        archive.writestr("README.txt", "canonical dataset\n")
+
+    errors: list[str] = []
+    check_artifacts.check_dataset(dist, errors)
+    assert any("place_names" in error and "places" in error for error in errors), errors
+
+
 def test_check_artifacts_rejects_zip_path_traversal(tmp_path: Path) -> None:
     dist = _make_dist(tmp_path)
     with zipfile.ZipFile(dist / "immich-cn-geodata-admin2-default-v1.zip", "a") as archive:
