@@ -128,6 +128,9 @@ jobs:
             --extra-countries "$INPUT_EXTRA_COUNTRIES" \
             --revalidate
 
+      - name: 校验待发布的压缩包、清单与校验和
+        run: python scripts/check_artifacts.py dist
+
       - name: 判断发布内容是否有变化
         id: change
         env:

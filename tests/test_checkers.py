@@ -1196,6 +1196,20 @@ def test_check_workflows_passes_on_repo_copy(repo_copy: Path) -> None:
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+def test_release_checks_packed_dist_before_upload() -> None:
+    """自动更新和版本发布共用的构建作业必须校验实际上传的 dist。"""
+    workflow = check_workflows.load(REPO_ROOT / ".github/workflows/_build-data.yml")
+    steps = workflow["jobs"]["build"]["steps"]
+    build = next(i for i, step in enumerate(steps) if step.get("run", "").startswith("immich-cn all "))
+    upload = next(i for i, step in enumerate(steps) if "uses" in step and step.get("with", {}).get("path") == "dist")
+    assert any(
+        step.get("run", "").strip() == "python scripts/check_artifacts.py dist"
+        and "if" not in step
+        and not step.get("continue-on-error")
+        for step in steps[build + 1 : upload]
+    ), "打包后、上传前必须无条件校验 dist，失败时停止发布"
+
+
 def test_check_workflows_detects_run_block_interpolation(repo_copy: Path) -> None:
     workflow = repo_copy / ".github" / "workflows" / "_build-data.yml"
     mutate(workflow, '--patterns "$INPUT_PATTERNS"', '--patterns "${{ inputs.patterns }}"')
