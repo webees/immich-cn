@@ -206,6 +206,7 @@ def test_github_output_writes_machine_readable_state(tmp_path: Path, monkeypatch
     _write_github_output(evaluate([run_at(1, 40.0)]))
     text = target.read_text(encoding="utf-8")
     assert "state=no_run" in text
+    assert "run_id=1\n" in text
     assert "healthy=false" in text
     assert "\n\n" not in text
 

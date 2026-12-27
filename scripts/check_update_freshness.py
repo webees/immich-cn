@@ -190,6 +190,7 @@ def _write_github_output(report: FreshnessReport) -> None:
         return
     with Path(path).open("a", encoding="utf-8") as handle:
         handle.write(f"state={report.state}\n")
+        handle.write(f"run_id={report.run_id or ''}\n")
         handle.write(f"detail={report.detail.replace(chr(10), ' ')}\n")
         handle.write(f"healthy={'true' if report.healthy else 'false'}\n")
 
@@ -200,7 +201,7 @@ def _write_step_summary(report: FreshnessReport, *, repository: str, workflow: s
         return
     fields = report.as_dict()
     lines = [
-        "## Auto Data Update freshness",
+        f"## {workflow} 新鲜度",
         "",
         f"- repository: `{repository}`",
         f"- workflow: `{workflow}`",
@@ -243,7 +244,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         client = GitHubClient(args.repository, args.token)
-        runs = client.list_workflow_runs(args.workflow, limit=30)
+        # 清理的手动运行默认只预览，不能证明每周实际清理已恢复。
+        runs = client.list_workflow_runs(args.workflow, scheduled_only=args.workflow == "cleanup.yml")
         report = evaluate_freshness(
             runs,
             now=datetime.now(UTC),

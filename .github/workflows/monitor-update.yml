@@ -30,7 +30,13 @@ concurrency:
 
 jobs:
   freshness:
-    name: 检查自动更新新鲜度
+    name: 自动巡检 (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [update, cleanup, release]
+    env:
+      TARGET: ${{ matrix.target }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -44,7 +50,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
-      - name: 检查 Auto Data Update 是否按计划执行
+      - name: 检查定时执行记录或发布资产
         id: freshness
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -54,10 +60,16 @@ jobs:
           STALL_GRACE_HOURS: ${{ inputs.stall-grace-hours || 3 }}
         run: |
           set +e
-          python -m scripts.check_update_freshness \
-            --workflow update-data.yml \
-            --max-age-hours "$MAX_AGE_HOURS" \
-            --stall-grace-hours "$STALL_GRACE_HOURS"
+          case "$TARGET" in
+            update)
+              python -m scripts.check_update_freshness --workflow update-data.yml \
+                --max-age-hours "$MAX_AGE_HOURS" --stall-grace-hours "$STALL_GRACE_HOURS" ;;
+            cleanup)
+              python -m scripts.check_update_freshness --workflow cleanup.yml --max-age-hours 192 \
+                --stall-grace-hours "$STALL_GRACE_HOURS" ;;
+            release) PYTHONPATH=src python -m scripts.check_release_health ;;
+            *) exit 2 ;;
+          esac
           code=$?
           set -e
           echo "exit_code=$code" >> "$GITHUB_OUTPUT"
@@ -68,52 +80,78 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           STATE: ${{ steps.freshness.outputs.state }}
+          RUN_ID: ${{ steps.freshness.outputs.run_id }}
           DETAIL: ${{ steps.freshness.outputs.detail }}
           CHECK_EXIT_CODE: ${{ steps.freshness.outputs.exit_code }}
         run: |
           set -euo pipefail
-          # 标签 upsert 是尽力而为：失败不阻塞告警本身，但必须留下可见的 warning
-          if ! gh label create automation --repo "$GITHUB_REPOSITORY" \
-            --color B60205 --description "自动化流水线通知" --force >/dev/null 2>&1; then
-            echo "::warning::无法创建或更新 automation 标签，继续创建 issue"
-          fi
-
-          if [ "${CHECK_EXIT_CODE:-}" = "2" ]; then
-            title="更新监控检查失败（$(date +%F)）"
-            body="$(printf 'Auto Data Update 新鲜度监控自身执行失败，不能据此判断定时更新是否停摆。\n\n- 状态：%s\n- 详情：%s\n- 检查记录：%s\n\n先确认 GitHub API、令牌或监控工作流是否异常；瞬时故障可在重跑后再判断更新是否真的停摆。\n' \
-              "${STATE:-unknown}" "${DETAIL:-未取得检查详情}" "$RUN_URL")"
-            search="更新监控检查失败 in:title"
+          if [ "$CHECK_EXIT_CODE" != 1 ] || [ -z "$STATE" ]; then
+            case "$TARGET" in
+              update) title="更新监控检查失败" ;;
+              cleanup) title="清理监控检查失败" ;;
+              release) title="发布监控检查失败" ;;
+            esac
+            STATE=check_error
+            DETAIL="监控未能完成，无法判断业务是否正常。请检查运行日志、API 和令牌权限。"
           else
-            title="自动更新停摆（$(date +%F)）"
-            body="$(printf 'Auto Data Update 新鲜度检查未通过。\n\n- 状态：%s\n- 详情：%s\n- 检查记录：%s\n\n先确认 GitHub 是否真的触发了定时任务，再决定手动 workflow_dispatch 还是修复工作流。\n' \
-              "${STATE:-unknown}" "${DETAIL:-未取得检查详情}" "$RUN_URL")"
-            search="自动更新停摆 in:title"
+            case "$TARGET" in
+              update) title="自动更新停摆" ;;
+              cleanup) title="每周清理停摆" ;;
+              release) title="发布资产异常" ;;
+            esac
           fi
 
-          number="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
-            --label automation --search "$search" \
-            --json number --jq '.[0].number // empty')"
+          issues="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --label automation \
+            --author 'github-actions[bot]' --json number,title,body,comments)"
+          # 运行本身已告警时不再另开停摆议题。没有成功发出原告警时仍由监控兜底。
+          if [ "$STATE" = failed ] && [ -n "$RUN_ID" ]; then
+            origin_title="自动更新数据失败"
+            if [ "$TARGET" = cleanup ]; then origin_title="自动清理失败"; fi
+            url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"
+            if jq -e --arg origin "${origin_title}（" --arg url "$url" '
+              any(.[] | select(.title | startswith($origin)) |
+                (.body, (.comments[] | select(.author.login == "github-actions") | .body));
+                split("\n") | index("- 运行记录：" + $url) != null)
+            ' <<< "$issues" >/dev/null; then
+              exit 0
+            fi
+          fi
+
+          marker="<!-- immich-cn:$TARGET:$STATE:$RUN_ID -->"
+          existing="$(jq -c --arg prefix "${title}（" '[.[] | select(.title | startswith($prefix))][0]' <<< "$issues")"
+          number="$(jq -r '.number // empty' <<< "$existing")"
+          body="$(printf '%s\n\n- 状态：%s\n- 详情：%s\n- 检查记录：%s\n\n%s' "$title" "$STATE" "$DETAIL" "$RUN_URL" "$marker")"
           if [ -n "$number" ]; then
+            if jq -e --arg marker "$marker" '
+              ([.comments[] | select(.author.login == "github-actions" and (.body | contains("<!-- immich-cn:"))) | .body][-1]
+                // .body) | contains($marker)
+            ' <<< "$existing" >/dev/null; then
+              exit 0
+            fi
             gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
           else
+            if ! gh label create automation --repo "$GITHUB_REPOSITORY" \
+              --color B60205 --description "自动化流水线通知" --force >/dev/null 2>&1; then
+              echo "::warning::无法创建或更新 automation 标签，继续创建 issue"
+            fi
             gh issue create --repo "$GITHUB_REPOSITORY" \
-              --title "$title" --label automation --body "$body"
+              --title "${title}（$(date +%F)）" --label automation --body "$body"
           fi
       - name: 关闭历史告警 issue
         if: success()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STATE: ${{ steps.freshness.outputs.state }}
         run: |
           set -euo pipefail
-          for search in '自动更新停摆 in:title' '更新监控检查失败 in:title'; do
-            number="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
-              --label automation --search "$search" \
-              --json number --jq '.[0].number // empty')"
-            if [ -z "$number" ]; then
-              echo "没有未关闭的告警：${search}"
-              continue
-            fi
-            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" \
-              --body "新鲜度检查已恢复：最近一次 Auto Data Update 在阈值内。"
-            gh issue close "$number" --repo "$GITHUB_REPOSITORY"
+          if [ "$STATE" != ok ]; then exit 0; fi
+          case "$TARGET" in
+            update) prefix='^(自动更新停摆|更新监控检查失败)（' ;;
+            cleanup) prefix='^(每周清理停摆|清理监控检查失败)（' ;;
+            release) prefix='^(发布资产异常|发布监控检查失败)（' ;;
+          esac
+          numbers="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --label automation \
+            --author 'github-actions[bot]' --json number,title | jq -r --arg prefix "$prefix" '.[] | select(.title | test($prefix)) | .number')"
+          for number in $numbers; do
+            gh issue close "$number" --repo "$GITHUB_REPOSITORY" --comment "本项巡检已恢复正常。"
           done
