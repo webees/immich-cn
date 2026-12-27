@@ -54,7 +54,7 @@
 - `ci.yml`：每次提交执行静态检查、单元测试与镜像冒烟构建；
 - `release.yml`：手动创建 Immich 对齐版本发布（`X.Y.Z.N`，强制重新构建与推送）；
 - `cleanup.yml`：每周清理超出保留策略的 `data-*` 快照、Actions 运行记录与 GHCR 版本，稳定前可启用 `prune-all`；
-- `monitor-update.yml`：每 6 小时检查自动数据更新的新鲜度，异常时创建 `automation` 议题，恢复后自动关闭。
+- `monitor-update.yml` 每 6 小时独立检查每日更新、每周清理和发布资产，异常时创建 `automation` 议题，恢复后自动关闭。详见[告警监控](docs/operations.md#告警监控)。
 
 你只需要定期 `docker compose pull`，或使用发布的固定地址 `releases/latest/download/immich-cn-geodata-admin2-default-v1.zip`，即可持续获得最新数据。
 

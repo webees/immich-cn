@@ -407,13 +407,18 @@ class GitHubClient:
                 break
         return items
 
+    def release_payloads(self) -> list[dict[str, Any]]:
+        return self._list(f"/repos/{self.repository}/releases")
+
     def list_releases(self) -> list[ReleaseRecord]:
-        return [_release_record(item) for item in self._list(f"/repos/{self.repository}/releases")]
+        return [_release_record(item) for item in self.release_payloads()]
 
     def list_runs(self) -> list[RunRecord]:
         return [_run_record(item) for item in self._list(f"/repos/{self.repository}/actions/runs", key="workflow_runs")]
 
-    def list_workflow_runs(self, workflow_file: str, *, limit: int = 30) -> list[RunRecord]:
+    def list_workflow_runs(
+        self, workflow_file: str, *, limit: int = 30, scheduled_only: bool = False
+    ) -> list[RunRecord]:
         """按工作流文件读取最近若干次运行（单次请求，不翻页）。
 
         更新监控只关心最近几次运行，整仓 ``list_runs()`` 会翻遍所有历史，
@@ -422,9 +427,10 @@ class GitHubClient:
         if not 1 <= limit <= 100:
             raise CleanupError(f"limit 必须在 1..100 之间，收到 {limit}")
         encoded = urllib.parse.quote(workflow_file, safe="")
+        event = "&event=schedule" if scheduled_only else ""
         payload = self._request(
             "GET",
-            f"/repos/{self.repository}/actions/workflows/{encoded}/runs?per_page={limit}",
+            f"/repos/{self.repository}/actions/workflows/{encoded}/runs?per_page={limit}{event}",
         )
         raw = payload.get("workflow_runs") if isinstance(payload, dict) else None
         if not isinstance(raw, list):

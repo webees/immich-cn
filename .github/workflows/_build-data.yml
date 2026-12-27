@@ -406,7 +406,7 @@ jobs:
         run: |
           set -euo pipefail
           image="ghcr.io/${GITHUB_REPOSITORY}@${DIGEST}"
-          docker pull "$image"
+          bash scripts/registry-retry.sh docker pull "$image"
           rm -rf digest-smoke/data
           mkdir -p digest-smoke/data
           docker run --rm -v "$PWD/digest-smoke/data:/out" "$image" \
@@ -422,7 +422,7 @@ jobs:
         run: |
           set -euo pipefail
           image="ghcr.io/${GITHUB_REPOSITORY}-server@${DIGEST}"
-          docker pull "$image"
+          bash scripts/registry-retry.sh docker pull "$image"
           docker run --rm "$image" true
           docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image"
 
@@ -583,43 +583,43 @@ jobs:
           BASE_DIGEST: ${{ steps.server-image.outputs.base_digest }}
           IMMICH_VERSION: ${{ inputs.immich-version }}
         run: |
-          set -uo pipefail
+          set -euo pipefail
+          export LC_ALL=C
           status=0
+          test -n "$DATA_DIGEST" && test -n "$SERVER_DIGEST" && test -n "$BASE_DIGEST" || exit 1
           data_image="ghcr.io/${GITHUB_REPOSITORY}@${DATA_DIGEST}"
           server_image="ghcr.io/${GITHUB_REPOSITORY}-server@${SERVER_DIGEST}"
           base_image="ghcr.io/immich-app/immich-server:${IMMICH_VERSION}"
-          test -n "$BASE_DIGEST"
           echo "$BASE_DIGEST" > trivy-server-base-digest.txt
 
+          # 只重试失败的扫描命令。扫描结果必须来自本次镜像，缺失系统包结果不能视为零漏洞。
+          vuln_table() {
+            local file="$1" image="$2"
+            jq -sr --arg image "$image" '
+              if length != 1 or .[0].ArtifactType != "container_image" or .[0].ArtifactName != $image
+                or (.[0].Results | type != "array" or (any(.[]; .Class == "os-pkgs") | not))
+              then error("Trivy 报告缺失或镜像不匹配: " + $image) else .[0].Results[] end
+              | if has("Vulnerabilities") and (.Vulnerabilities | type != "array")
+                then error("Trivy 漏洞列表无效") else .Vulnerabilities[]? end
+              | if (all(.VulnerabilityID, .PkgName, .InstalledVersion; type == "string" and length > 0))
+                then [.VulnerabilityID, .PkgName, .InstalledVersion, (.FixedVersion // "")] | @tsv
+                else error("Trivy 漏洞缺少标识、包名或版本") end
+            ' "$file.json" | sort -u > "$file.tsv"
+          }
+
           # 数据镜像由本项目构建，任何 HIGH/CRITICAL 都阻断。
-          if ! trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
-              --format json --output trivy-data-vuln.json "$data_image"; then
-            status=1
-          fi
-          if ! jq -r '.Results[]?.Vulnerabilities[]? | [.VulnerabilityID, .PkgName, .InstalledVersion, (.FixedVersion // "")] | @tsv' \
-              trivy-data-vuln.json | sort -u > trivy-data-vuln.tsv; then
-            status=1
-          fi
+          bash scripts/registry-retry.sh trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+            --format json --output trivy-data-vuln.json "$data_image"
+          vuln_table trivy-data-vuln "$data_image"
           test ! -s trivy-data-vuln.tsv || status=1
 
-          # server 覆盖镜像继承官方 Immich 基础镜像的漏洞。只有“新增”的 HIGH/CRITICAL 才阻断；
-          # 继承项保留为显式例外报告，避免上游未修复时永久卡死全自动发布。
-          if ! trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
-              --format json --output trivy-server-base-vuln.json "${base_image}@${BASE_DIGEST}"; then
-            status=1
-          fi
-          if ! trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
-              --format json --output trivy-server-vuln.json "$server_image"; then
-            status=1
-          fi
-          if ! jq -r '.Results[]?.Vulnerabilities[]? | [.VulnerabilityID, .PkgName, .InstalledVersion, (.FixedVersion // "")] | @tsv' \
-              trivy-server-base-vuln.json | sort -u > trivy-server-base-vuln.tsv; then
-            status=1
-          fi
-          if ! jq -r '.Results[]?.Vulnerabilities[]? | [.VulnerabilityID, .PkgName, .InstalledVersion, (.FixedVersion // "")] | @tsv' \
-              trivy-server-vuln.json | sort -u > trivy-server-vuln.tsv; then
-            status=1
-          fi
+          # 覆盖镜像只阻断相对官方基础镜像新增的 HIGH/CRITICAL，继承项单独留证。
+          bash scripts/registry-retry.sh trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+            --format json --output trivy-server-base-vuln.json "${base_image}@${BASE_DIGEST}"
+          vuln_table trivy-server-base-vuln "${base_image}@${BASE_DIGEST}"
+          bash scripts/registry-retry.sh trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+            --format json --output trivy-server-vuln.json "$server_image"
+          vuln_table trivy-server-vuln "$server_image"
           comm -13 trivy-server-base-vuln.tsv trivy-server-vuln.tsv > trivy-server-new-vuln.tsv
           comm -12 trivy-server-base-vuln.tsv trivy-server-vuln.tsv > trivy-server-inherited-vuln.tsv
           test ! -s trivy-server-new-vuln.tsv || status=1
@@ -631,9 +631,9 @@ jobs:
           } > trivy-server-inherited-vuln.txt
 
           # 许可证报告仅留证，避免把基础镜像正常的 GPL/AGPL 依赖误判成漏洞。
-          trivy image --scanners license --severity HIGH,CRITICAL \
+          bash scripts/registry-retry.sh trivy image --scanners license --severity HIGH,CRITICAL \
             --format table --output trivy-data-license.txt "$data_image"
-          trivy image --scanners license --severity HIGH,CRITICAL \
+          bash scripts/registry-retry.sh trivy image --scanners license --severity HIGH,CRITICAL \
             --format table --output trivy-server-license.txt "$server_image"
 
           exit "$status"
