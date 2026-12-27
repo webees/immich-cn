@@ -2,18 +2,18 @@
   "objective": "把完全独立实现的 immich-cn 推进为 Immich 中国本地化最高标准：中文地名与检索、行政层级、港澳台及海外边界、全自动数据更新发布、可追溯回滚、GHCR 签名清理，以及极简代码和文档；连续 50 轮 clean 后按三态交付",
   "schema": 2,
   "clean_rounds_required": 50,
-  "round": 554,
+  "round": 555,
   "consecutive_clean": 0,
   "totals": {
-    "findings": 347,
+    "findings": 348,
     "clean_rounds": 196,
     "p0": 0,
     "p1": 37,
-    "p2": 258,
+    "p2": 259,
     "p3": 57
   },
   "status": "active",
-  "last_method": "M4 契约快照",
+  "last_method": "M3 负向制品实验",
   "focus_rotation": [
     "测试有效性（断言能否失败、覆盖是否真实）",
     "校验与阈值（恒真检查、阈值误判、边界翻转）",
@@ -5599,6 +5599,16 @@
       "severity": "P2",
       "evidence": "`.github/workflows/_build-data.yml:125` 调用 `immich-cn all`，`src/immich_cn/cli.py:185` 只校验构建目录。期望打包后校验失败即阻止上传和推镜像，实际 run 51586971652 已发布含未解析行政代码的 full 包。`python -m pytest -q tests/test_checkers.py::test_release_checks_packed_dist_before_upload` 修复前失败、修复后通过。新增第 132 行 `python scripts/check_artifacts.py dist`，本地重放 data-2026-12-24 退出 1，7 个 full 包各有 129 个代码、959 行无法解析。data-2026-12-26 退出 0，15 个压缩包及 18 项校验和通过。make check 633 项通过，覆盖率 89.63%。PR #399 四项检查通过，squash 合并为 cf92b71。",
       "pr": "https://github.com/webees/immich-cn/pull/399"
+    },
+    {
+      "round": 555,
+      "timestamp": "2026-12-27T11:43:22+08:00",
+      "focus": "发布镜像扫描证据与自动巡检告警",
+      "method": "M3 负向制品实验",
+      "verdict": "findings",
+      "severity": "P2",
+      "evidence": "`.github/workflows/_build-data.yml:599` 应拒绝无效 Trivy 报告，原步骤对 {}、错误镜像或空 Results 返回 0。`.github/workflows/monitor-update.yml:93` 对同一运行 50045839118 重复创建 #388、#389。`python -m pytest -q tests/test_automation.py tests/test_update_freshness.py` 负例先失败，修复后无效报告被阻断，模拟两次限流后第三次成功，重放 #388 不再建单，告警缺失仍兜底。真实运行 51943390318 的 5 份 TSV 重放一致。make check 665 项通过，覆盖率 89.63%。PR #400 四项通过，squash 合并 8fe0816。主线巡检 52052090478 更新、每周清理、发布检查全绿，滚动版及最新快照各 19 项摘要通过。",
+      "pr": "https://github.com/webees/immich-cn/pull/400"
     }
   ],
   "residual_risks": [
@@ -5646,7 +5656,8 @@
     "第 551 轮让 admin1/admin2 表覆盖 full 超集并检查全部 geodata 变体，校验成本增加了对所有 full 归档的解压读取；admin3/admin4 仍只保存在地点列中，适配层没有独立解析表，当前门禁只覆盖 admin1/admin2 解析",
     "第 552 轮清理失败 issue 不区分常规清理与专项清理；不带专项参数的手工 apply=true 重跑仍会把此前专项模式失败的告警一并关闭，后续可细化 issue 正文/关闭条件",
     "第 553 轮只校验 place_names 与 places 一一对应；countries 是否覆盖全部 country_code、admin_areas 是否覆盖地点引用的全部行政代码仍未逐一核对",
-    "第 554 轮对实际制品执行完整校验，本地重放 data-2026-12-26 约 72 秒。未触发生产发布，实际 runner 耗时仍待下次构建确认。"
+    "第 554 轮对实际制品执行完整校验，本地重放 data-2026-12-26 约 72 秒。未触发生产发布，实际 runner 耗时仍待下次构建确认。",
+    "第 555 轮在线巡检只读资产元数据，未重新下载全包。扫描逻辑用真实报告重放，完整生产发布待下次构建。GitHub 全部调度停摆仍需独立信号。"
   ],
   "totalsSuperseded": {
     "asOf": "2026-10-07",
