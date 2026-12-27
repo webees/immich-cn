@@ -625,6 +625,24 @@ def check_dataset(dist: Path, errors: list[str]) -> None:
                     errors.append(f"{path.name} 的 places 表为空")
                 if name_count != place_count:
                     errors.append(f"{path.name} 的 places/place_names 数量不一致：{place_count}/{name_count}")
+                missing_names, orphan_names = connection.execute(
+                    """
+                    SELECT
+                        (SELECT COUNT(*) FROM places AS p
+                         WHERE NOT EXISTS (
+                             SELECT 1 FROM place_names AS n WHERE n.geoname_id = p.geoname_id
+                         )),
+                        (SELECT COUNT(*) FROM place_names AS n
+                         WHERE NOT EXISTS (
+                             SELECT 1 FROM places AS p WHERE p.geoname_id = n.geoname_id
+                         ))
+                    """
+                ).fetchone()
+                if missing_names or orphan_names:
+                    errors.append(
+                        f"{path.name} 的 place_names 未与 places 一一对应："
+                        f"缺少 {missing_names} 条，孤儿 {orphan_names} 条"
+                    )
                 if meta.get("schemaVersion") != "1" or meta.get("format") != "immich-cn.dataset/1":
                     errors.append(f"{path.name} 的 dataset_meta 格式版本不一致")
                 meta_place_count = meta.get("placeCount")
