@@ -83,18 +83,22 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DATE: ${{ needs.build.outputs.date }}
         run: |
-          if gh release view auto-release --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload auto-release dist/* --clobber
-            gh release edit auto-release \
-              --repo "$GITHUB_REPOSITORY" \
-              --title "滚动数据 ${DATE}" \
-              --notes-file .github/auto_release_note.md
-          else
-            gh release create auto-release dist/* \
-              --repo "$GITHUB_REPOSITORY" \
-              --title "滚动数据 ${DATE}" \
+          set -euo pipefail
+          retry=(bash scripts/retry-network-command.sh)
+          release_id="$("${retry[@]}" gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.tag_name == "auto-release") | .id')"
+          if [[ -z "$release_id" ]]; then
+            gh release create auto-release --draft \
+              --repo "$GITHUB_REPOSITORY" --title "滚动数据 ${DATE}" \
               --notes-file .github/auto_release_note.md
           fi
+          shopt -s failglob
+          for asset in dist/*; do
+            "${retry[@]}" gh release upload auto-release "$asset" --repo "$GITHUB_REPOSITORY" --clobber
+          done
+          "${retry[@]}" gh release edit auto-release --draft=false \
+            --repo "$GITHUB_REPOSITORY" --title "滚动数据 ${DATE}" \
+            --notes-file .github/auto_release_note.md
 
       # 滚动 Release 用 upload --clobber 只增不删；命名规范变更后旧资产会长期残留，
       # 这里按本次构建的 dist 清单回收。

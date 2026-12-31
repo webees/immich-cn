@@ -8,4 +8,4 @@ fi
 
 image="$1"
 format="$2"
-exec bash "$(dirname "$0")/registry-retry.sh" docker buildx imagetools inspect "$image" --format "$format"
+exec bash "$(dirname "$0")/retry-network-command.sh" docker buildx imagetools inspect "$image" --format "$format"
