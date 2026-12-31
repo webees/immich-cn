@@ -41,6 +41,63 @@ def run_step(tmp_path: Path, script: str, **env: str) -> subprocess.CompletedPro
     )
 
 
+@pytest.mark.parametrize(
+    ("scenario", "expected_operations", "succeeds"),
+    [
+        ("existing", ["list", "upload:a", "upload:b", "upload:b", "edit"], True),
+        ("missing", ["list", "create-draft", "upload:a", "upload:b", "edit"], True),
+        ("read-error", ["list"] * 3, False),
+        ("upload-error", ["list", "upload:a", "upload:b"], False),
+        ("persistent-500", ["list", "upload:a", "upload:b", "upload:b", "upload:b"], False),
+    ],
+)
+def test_rolling_release_uploads(tmp_path: Path, scenario: str, expected_operations: list[str], succeeds: bool) -> None:
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    for name in ("a", "b"):
+        (dist / name).write_text(name, encoding="utf-8")
+    gh = tmp_path / "gh"
+    gh.write_text(
+        """#!/usr/bin/env bash
+set -eu
+case "$1 $2" in
+  "api --paginate")
+    echo list >> calls
+    if [[ "$SCENARIO" == read-error ]]; then echo 'gh: HTTP 503' >&2; exit 1; fi
+    if [[ "$SCENARIO" != missing ]]; then echo 123; fi ;;
+  "release create")
+    [[ "$3" == auto-release && " $* " == *' --draft '* ]]
+    echo create-draft >> calls ;;
+  "release upload")
+    [[ "$3" == auto-release && " $* " == *' --clobber '* && -f "$4" ]]
+    echo "upload:${4##*/}" >> calls
+    if [[ "$4" == dist/b ]]; then
+      case "$SCENARIO" in
+        existing) if [[ ! -e recovered ]]; then touch recovered; echo 'HTTP 500' >&2; exit 1; fi ;;
+        upload-error) echo 'HTTP 403' >&2; exit 1 ;;
+        persistent-500) echo 'HTTP 500' >&2; exit 1 ;;
+      esac
+    fi ;;
+  "release edit")
+    [[ "$3" == auto-release && " $* " == *' --draft=false '* ]]
+    echo edit >> calls ;;
+  *) exit 2 ;;
+esac
+""",
+        encoding="utf-8",
+    )
+    gh.chmod(0o755)
+    result = run_step(
+        tmp_path,
+        workflow_step("update-data", "更新滚动 Release（auto-release）"),
+        SCENARIO=scenario,
+        DATE="2026-12-31",
+        NETWORK_RETRY_BASE_DELAY_SECONDS="0",
+    )
+    assert (result.returncode == 0) == succeeds, result.stderr
+    assert (tmp_path / "calls").read_text(encoding="utf-8").splitlines() == expected_operations
+
+
 def test_ci_python_check_uses_one_version() -> None:
     spec = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
     job = spec["jobs"]["python"]

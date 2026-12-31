@@ -60,7 +60,9 @@ Immich 用「最近的点」做反向地理编码，边界误差是原理性的�
 
 受保护标签命中的版本额外保留；无标签版本通常是多架构索引的子清单或证明对象，`sha256-*` / `sha256:*` 这类摘要形式标签可能是证明或索引，当前策略不会直接删除这两类版本。单项删除失败不阻断其他项，脚本会在最后汇总失败数量。
 
-滚动发布 `auto-release` 由 `update-data.yml` 自我收敛：先执行 `scripts/cleanup.py --prune-release-assets auto-release --dist-dir dist --apply` 删除不在本次 `dist` 清单里的资产，再执行 `--verify-release-assets` 验证完全一致。清理脚本默认试运行；清单为空、或与发布资产没有任何交集时直接拒绝执行。
+滚动发布 `auto-release` 逐件上传 `dist/` 中的资产。某个文件遇到 HTTP 500、限流或超时时，只重试该文件，最多尝试三次。所有文件上传成功后才更新标题和说明。首次发布先创建草稿，已有公开版本在替换资产期间可能短暂缺件。
+
+上传后，`scripts/cleanup.py --prune-release-assets auto-release --dist-dir dist --apply` 删除清单外的资产，`--verify-release-assets` 核对文件名和 SHA-256 摘要。清理脚本默认试运行；清单为空、或与发布资产没有任何交集时直接拒绝执行。
 
 尚未形成稳定版本时可手动触发 `cleanup.yml` 并启用 `prune-all`：`data-*` 只保留最新一个、每个工作流只保留最新一次运行、每个包只保留最新一个版本，语义版本与 `auto-release`、`latest`、`release` 仍受保护。
 

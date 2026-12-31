@@ -2,9 +2,9 @@
 set -euo pipefail
 
 max_attempts=3
-base_delay="${DOCKER_RETRY_BASE_DELAY_SECONDS:-5}"
+base_delay="${NETWORK_RETRY_BASE_DELAY_SECONDS:-${DOCKER_RETRY_BASE_DELAY_SECONDS:-5}}"
 if ! [[ "$base_delay" =~ ^[0-9]+$ ]]; then
-  echo "DOCKER_RETRY_BASE_DELAY_SECONDS 必须是非负整数" >&2
+  echo "重试间隔必须是非负整数秒" >&2
   exit 2
 fi
 
