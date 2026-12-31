@@ -2,7 +2,7 @@ PYTHON ?= python3
 VENV ?= .venv
 BIN := $(VENV)/bin
 
-.PHONY: help venv install lint format typecheck test docs workflows shellcheck check smoke artifacts entrypoint audit-ledger audit-pins audit-dead-symbols build clean clean-work
+.PHONY: help venv install lint format typecheck test docs workflows shellcheck check quality smoke artifacts entrypoint audit-ledger audit-pins audit-dead-symbols build clean clean-work
 
 help: ## 显示可用目标
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -26,7 +26,7 @@ typecheck: ## 类型检查
 	$(BIN)/mypy
 
 test: ## 单元测试
-	$(BIN)/pytest --cov=immich_cn --cov-report=term-missing --cov-fail-under=70
+	$(BIN)/pytest --cov=immich_cn --cov-report=term-missing --cov-fail-under=90
 
 docs: ## 校验文档与实现的一致性（环境变量/CLI/make/挂载路径）
 	$(BIN)/python scripts/check_docs.py
@@ -47,6 +47,9 @@ audit-dead-symbols: ## 扫描 src/ 与 scripts/ 里的零引用模块级定义
 	$(BIN)/python -m scripts.check_dead_symbols
 
 check: lint typecheck test docs workflows shellcheck ## 全部检查
+
+quality: ## 运行六维质量评分卡并生成 build/quality/scorecard.json
+	$(BIN)/python scripts/quality_scorecard.py --report build/quality/scorecard.json
 
 smoke: ## 用合成数据跑完整流水线（不访问外网）
 	$(BIN)/python -m scripts.smoke_data --work-dir build --dist-dir dist

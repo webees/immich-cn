@@ -1,11 +1,11 @@
 """文档契约检查：阻止文档与实现再次漂移。
 
-校验四类可机械判定的契约：
+校验可机械判定的契约：
 1. 文档中出现的 `IMMICH_*` 环境变量必须真的被实现，且实现的环境变量必须被记录；
 2. 文档中的 `immich-cn <子命令> [--参数]` 必须存在于 CLI；
 3. 文档中的 `make <目标>` 必须存在于 Makefile；
-4. 挂载路径与 Immich 版本标签必须匹配
-   （< 1.136.0 → /usr/src/app/node_modules/...，>= 1.136.0 → /usr/src/app/server/node_modules/...）。
+4. 挂载路径与 Immich 版本标签必须匹配；
+5. Makefile、统一质量评分卡与 CI 的覆盖率门禁必须一致，且 CI 真正运行评分卡。
 """
 
 from __future__ import annotations
@@ -176,6 +176,10 @@ ENGLISH_ONLY_HEADING = re.compile(r"^#{2,6}\s+[A-Za-z][A-Za-z0-9 /&+-]*$")
 TABLE_SEPARATOR = re.compile(r"^\|(?:\s*:?-{2,}:?\s*\|)+\s*$")
 #: 本地 `make test` 与 CI 必须使用同一个覆盖率下限，否则「make check 全绿」不代表 CI 会绿。
 COVERAGE_FLOOR = re.compile(r"--cov-fail-under=(\d+)")
+SCORECARD_COVERAGE_FLOOR = re.compile(r"^COVERAGE_FLOOR\s*=\s*(\d+(?:\.\d+)?)\s*$", re.MULTILINE)
+QUALITY_SCORECARD = Path("scripts/quality_scorecard.py")
+QUALITY_SCORECARD_INVOCATION = "python scripts/quality_scorecard.py"
+CI_QUALITY_SCORECARD_LINE = re.compile(r"^\s*python\s+scripts/quality_scorecard\.py(?:\s|$)")
 PROSE_ENGLISH_TERMS = (
     "release",
     "image",
@@ -495,21 +499,43 @@ def check_make_check_description(errors: list[str]) -> None:
 
 
 def check_coverage_gate(errors: list[str]) -> None:
-    """本地 ``make test`` 与 CI 必须使用同一个覆盖率下限。
+    """本地 ``make test`` 与统一评分卡必须使用同一个覆盖率下限，且 CI 必须运行评分卡。
 
-    CI 的 pytest 步骤带 ``--cov-fail-under=70``，而 ``make test`` 曾经不带；
-    于是「本地 make check 全绿」并不代表必需的 CI 检查会绿，覆盖率跌破下限时
-    本地完全无感。
+    阈值只能有一个事实源，不能出现本地、评分卡和 CI 各自维护一份数字的漂移。
     """
-    ci_floor = COVERAGE_FLOOR.search(Path(".github/workflows/ci.yml").read_text(encoding="utf-8"))
     make_floor = COVERAGE_FLOOR.search(Path("Makefile").read_text(encoding="utf-8"))
-    if ci_floor is None:
-        errors.append("ci.yml 未设置 --cov-fail-under，覆盖率门禁可能已失效")
-        return
     if make_floor is None:
-        errors.append("Makefile 的 test 目标缺少 --cov-fail-under，make check 会弱于 CI")
-    elif make_floor.group(1) != ci_floor.group(1):
-        errors.append(f"覆盖率门禁不一致：CI {ci_floor.group(1)}%，Makefile {make_floor.group(1)}%")
+        errors.append("Makefile 的 test 目标缺少 --cov-fail-under，make check 会弱于质量评分卡")
+    if not QUALITY_SCORECARD.exists():
+        errors.append(f"缺少统一质量评分卡：{QUALITY_SCORECARD}")
+        return
+    scorecard_text = QUALITY_SCORECARD.read_text(encoding="utf-8")
+    scorecard_floors = SCORECARD_COVERAGE_FLOOR.findall(scorecard_text)
+    if not scorecard_floors:
+        errors.append(f"{QUALITY_SCORECARD} 缺少 COVERAGE_FLOOR 数值目标")
+    elif len({float(value) for value in scorecard_floors}) != 1:
+        errors.append(f"覆盖率门禁不一致：{QUALITY_SCORECARD} 定义了多个 COVERAGE_FLOOR")
+    elif make_floor is not None and float(make_floor.group(1)) != float(scorecard_floors[0]):
+        errors.append(f"覆盖率门禁不一致：质量评分卡 {scorecard_floors[0]}%，Makefile {make_floor.group(1)}%")
+
+    try:
+        workflow = yaml.safe_load(Path(".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    except yaml.YAMLError as error:
+        errors.append(f"ci.yml 无法解析，不能确认质量评分卡已执行：{error}")
+        return
+    run_commands: list[str] = []
+    jobs = workflow.get("jobs", {}) if isinstance(workflow, dict) else {}
+    if isinstance(jobs, dict):
+        for job in jobs.values():
+            steps = job.get("steps", []) if isinstance(job, dict) else []
+            if not isinstance(steps, list):
+                continue
+            for step in steps:
+                command = step.get("run") if isinstance(step, dict) else None
+                if isinstance(command, str):
+                    run_commands.append(command)
+    if not any(CI_QUALITY_SCORECARD_LINE.search(line) for command in run_commands for line in command.splitlines()):
+        errors.append(f"ci.yml 未运行统一质量评分卡：{QUALITY_SCORECARD_INVOCATION}")
 
 
 def check_langs_mounts(paths: list[Path], errors: list[str]) -> None:

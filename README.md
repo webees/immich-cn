@@ -259,6 +259,7 @@ Immich 上游变量、默认处理与本项目边界见 [Immich 集成契约](do
 - [镜像发布](docs/packages.md)
 - [运维手册](docs/operations.md)
 - [本地开发](docs/development.md)
+- [多维质量评分卡](docs/quality.md)
 - [许可署名](docs/licensing.md)
 
 ## 许可声明

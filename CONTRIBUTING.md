@@ -7,16 +7,18 @@
 ```bash
 make install     # 创建 .venv 并安装依赖
 make check       # lint + typecheck + test + docs + workflows + shellcheck
+make quality     # 六维质量评分卡（含网络 Action pin 校验与合成制品检查）
 make smoke       # 合成数据端到端冒烟
 ```
 
 ## 提交要求
 
 1. 通过 `make check`；
-2. 新增行为需要有对应测试（`tests/`）；
-3. 新增数据源或覆盖规则需要在 `docs/data-sources.md` 说明；
-4. 调整数据格式或发布流程时，同步更新 `docs/architecture.md` 中对应的当前契约；
-5. 不要提交 `build/`、`dist/`、`.cache/` 中的产物（已在 `.gitignore` 中忽略）。
+2. 涉及发布门禁或工作流时，通过 `make quality` 并确认评分为满分；
+3. 新增行为需要有对应测试（`tests/`）；
+4. 新增数据源或覆盖规则需要在 `docs/data-sources.md` 说明；
+5. 调整数据格式或发布流程时，同步更新 `docs/architecture.md` 中对应的当前契约；
+6. 不要提交 `build/`、`dist/`、`.cache/` 中的产物（已在 `.gitignore` 中忽略）。
 
 ## 分支保护
 

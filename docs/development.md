@@ -21,6 +21,7 @@ make format      # ruff format + ruff check --fix
 make typecheck   # mypy
 make test        # pytest + 覆盖率
 make check       # lint + typecheck + test + docs + workflows + shellcheck
+make quality     # 六维质量评分卡（需要网络；生成 build/quality/scorecard.json）
 make smoke       # 用合成数据跑完整流水线（不访问外网）
 make artifacts   # 校验 dist/ 制品（压缩包 / 清单 / immich-cn-checksums-sha256-v1.txt）
 make entrypoint  # 校验容器入口脚本对 IMMICH_CN_PATTERN 的处理
@@ -29,6 +30,8 @@ make clean       # 清理 build/ dist/ 与各类缓存
 make clean-work  # 清理 work/ 临时证据，保留 work/audit/state.json
 python scripts/cleanup.py --help  # 查看发布 / Actions / GHCR 清理参数（默认试运行）
 ```
+
+`make check` 保留为本地快速检查；`make quality` 额外执行 Action pin、死代码、合成构建、制品与容器入口检查，并按 [多维质量评分卡](quality.md) 汇总。单项覆盖率下限为 90%，分支覆盖率目标为 80%；缺失证据或任一依赖阻断都不会得到满分。
 
 首次构建约下载 260 MiB 上游压缩包并解压出约 0.95 GiB 中间文件；结束后自动删除不再需要的原始文件。明文变体表 `immich-cn-patterns-v1.tsv` 默认不会生成，只有加 `--keep-raw` 时才会保留并需要自行清理。压缩级别取值的取舍见 `src/immich_cn/settings.py` 的 `ARCHIVE_COMPRESS_LEVEL` 注释。
 
