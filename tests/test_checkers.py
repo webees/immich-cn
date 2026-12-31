@@ -258,12 +258,47 @@ def test_check_docs_requires_matching_coverage_gate(repo_copy: Path) -> None:
     makefile = repo_copy / "Makefile"
     mutate(
         makefile,
-        "--cov-report=term-missing --cov-fail-under=70",
+        "--cov-report=term-missing --cov-fail-under=90",
         "--cov-report=term-missing",
     )
     result = run_checker(repo_copy, "check_docs.py")
     assert result.returncode == 1
-    assert "make check 会弱于 CI" in result.stdout
+    assert "make check 会弱于质量评分卡" in result.stdout
+
+
+def test_check_docs_requires_scorecard_coverage_floor(repo_copy: Path) -> None:
+    """统一评分卡与 Makefile 的覆盖率下限不一致时必须报警。"""
+    scorecard = repo_copy / "scripts" / "quality_scorecard.py"
+    mutate(scorecard, "COVERAGE_FLOOR = 90.0", "COVERAGE_FLOOR = 80.0")
+    result = run_checker(repo_copy, "check_docs.py")
+    assert result.returncode == 1
+    assert "覆盖率门禁不一致" in result.stdout
+
+
+def test_check_docs_requires_duplicate_scorecard_coverage_floor(repo_copy: Path) -> None:
+    """后置阈值覆盖不能借前置声明骗过文档契约检查。"""
+    scorecard = repo_copy / "scripts" / "quality_scorecard.py"
+    mutate(
+        scorecard,
+        "BRANCH_FLOOR = 80.0",
+        "BRANCH_FLOOR = 80.0\nCOVERAGE_FLOOR = 10.0",
+    )
+    result = run_checker(repo_copy, "check_docs.py")
+    assert result.returncode == 1
+    assert "定义了多个 COVERAGE_FLOOR" in result.stdout
+
+
+def test_check_docs_requires_ci_quality_scorecard(repo_copy: Path) -> None:
+    """CI 绕过统一质量评分卡时，其它单点门禁全绿也不能算完整通过。"""
+    ci = repo_copy / ".github" / "workflows" / "ci.yml"
+    mutate(
+        ci,
+        "python scripts/quality_scorecard.py",
+        "echo python scripts/quality_scorecard.py",
+    )
+    result = run_checker(repo_copy, "check_docs.py")
+    assert result.returncode == 1
+    assert "未运行统一质量评分卡" in result.stdout
 
 
 def test_check_docs_detects_undocumented_cli_flag(repo_copy: Path) -> None:
@@ -1248,8 +1283,8 @@ def test_check_workflows_detects_continue_on_error(repo_copy: Path) -> None:
     workflow = repo_copy / ".github" / "workflows" / "ci.yml"
     mutate(
         workflow,
-        "      - name: pytest\n",
-        "      - name: pytest\n        continue-on-error: true\n",
+        "      - name: 六维质量评分卡\n",
+        "      - name: 六维质量评分卡\n        continue-on-error: true\n",
     )
     result = run_checker(repo_copy, "check_workflows.py")
     assert result.returncode == 1

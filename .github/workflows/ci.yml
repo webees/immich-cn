@@ -37,27 +37,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
-      - name: Ruff 检查
-        run: ruff check .
-      - name: Ruff 格式检查
-        run: ruff format --check .
-      - name: mypy 类型检查
-        run: mypy
-      - name: 文档契约检查
-        run: python scripts/check_docs.py
-      - name: 工作流契约检查
-        run: python scripts/check_workflows.py
-      - name: Action 固定提交校验
+      - name: 六维质量评分卡
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPOSITORY: ${{ github.repository }}
-        run: python -m scripts.check_action_pins --repository "$REPOSITORY"
-      - name: 死代码检查
-        run: python -m scripts.check_dead_symbols
-      - name: Shell 契约检查
-        run: python scripts/check_shell.py
-      - name: pytest
-        run: pytest --cov=immich_cn --cov-report=term-missing --cov-fail-under=70
+        run: python scripts/quality_scorecard.py --repository "$REPOSITORY"
 
   docker:
     name: Docker 冒烟构建

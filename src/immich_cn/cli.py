@@ -86,7 +86,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"immich-cn {__version__}")
     _add_common_options(parser, with_defaults=True)
 
-    sub = parser.add_subparsers(dest="command", required=True)
+    sub = parser.add_subparsers(dest="command")
     for name, help_text in (
         ("fetch", "仅下载并解压上游数据源"),
         ("build", "下载并构建 geodata 目录"),
