@@ -32,17 +32,7 @@
 | 打包 | `immich_cn.packaging` |
 | 校验 | `immich_cn.validation` |
 
-## 关键设计决策
-
-### 0. 规范模型优先
-
-`immich-cn-dataset-sqlite-v1.zip` 中的 SQLite 数据集是本项目的规范模型，定义字段语义、结构版本、索引与查询视图；`geodata*.zip` 仅把该模型导出为 Immich 当前需要的文件名、列位置与目录结构。`levels.tsv`、`immich-cn-patterns-tsv-v1.gz`、`immich-cn-manifest-json-v1.json` 与提供方缓存属于构建与兼容层，不会反向约束规范字段。新增消费者时应增加适配器或导出器，而不是改变规范模型的数据含义。
-
-规范字段和用法见 [数据格式](data-format.md)，决策见 [ADR 0001](adr/0001-immich-output-contract.md)。
-
-### 1. 默认无需密钥
-
-本项目的默认设计目标是无需付费密钥即可生成国内数据，因此把提供方拆成可选层：
+## 地名数据提供方
 
 - `offline`（默认）：只依赖 GeoNames，通过 `admin1CodesASCII.txt`、`admin2Codes.txt` 以及各国家数据转储中的 `ADM2`/`ADM2H`/`ADM3`/`ADM4` 要素自建四级行政层级表。
 - `amap`：配置 `AMAP_API_KEY` 后启用，用高德补充区县/乡镇，结果按坐标缓存到磁盘。
@@ -51,27 +41,27 @@
 
 在 GitHub Actions 已授予所需仓库权限、上游服务可访问且未启用可选提供方的前提下，默认离线路径不额外依赖密钥，可完成「数据更新 → 校验 → 发布」流程。
 
-### 2. 规范适配解耦
+## 展示粒度
 
 规范数据集保存地点、原始名称、坐标、人口、行政代码与中文四级名称，不包含某个展示粒度的拼接结果。项目再把 7 种粒度 × 2 种数据规模导出为 14 个 Immich 压缩包：
 
 - Python 侧按 `--patterns` 在打包时组合，产出 Immich 适配器压缩包；
 - 镜像侧额外附带 `immich-cn-patterns-tsv-v1.gz`，容器启动时用 `awk` 重写 `cities500.txt` 的第 1、2 列，因此**同一个镜像可以通过 `IMMICH_CN_PATTERN` 切换粒度**，不需要重新构建或下载。
 
-### 3. 完整默认分层
+## 默认与完整数据范围
 
 - 非完整（默认，`immich-cn-geodata-admin2-default-v1.zip`）：`cities500.txt` + 国家数据转储中人口 ≥ 100 的记录 + 四个直辖市下辖全部记录。
 - 完整（`immich-cn-geodata-admin2-full-v1.zip`）：额外包含人口为 0 的行政与自然要素，边界识别更准、导入更慢；其中没有中文别名的边境山峰、冰川等自然要素保留 GeoNames 原名。
 
 两者共用同一份 `levels.tsv`，打包时按人口阈值过滤，避免重复解析国家数据转储。
 
-### 4. 构建审计机制
+## 构建审计机制
 
 每次构建把上游来源指纹、各级统计、规范数据集与兼容变体的摘要、提供方列表与构建时间写入 `immich-cn-manifest-json-v1.json`；字段定义与统计口径见 [数据格式](data-format.md)。构建日期与 `geodata-date.txt` 使用北京时间 `+08:00`。
 
 镜像发布还附带 BuildKit 来源证明与 SBOM；服务端覆盖镜像在构建前把 Immich 标签解析为基础镜像摘要，并用 `tag@digest` 固定本次构建。该摘要参与变更检测，Immich 基础镜像更新时会触发服务端镜像重建。推送后按最终摘要重新拉取并执行入口冒烟测试，再用 Trivy 扫描漏洞与许可证。在当次扫描数据库与扫描范围内，数据镜像阻断 `HIGH`/`CRITICAL`；Immich 覆盖镜像与同一基础镜像摘要做差集，只阻断新增漏洞并把继承项写成例外报告。最后通过 GitHub OIDC 使用 Cosign 做无密钥签名，并对两个最终摘要执行 `cosign verify`。
 
-### 5. 发布校验机制
+## 发布校验机制
 
 构建目录由 `immich_cn.validation` 校验，覆盖必需文件、日期、`cities500.txt` 列宽与唯一性、行政表重复代码、中文覆盖率、admin2 引用完整性、国家表与 Natural Earth 结构。其中默认变体及人口达标记录的中文地区（CN/HK/TW/MO）名称**零缺失**。完整变体会按打包范围豁免人口不达标且无中文别名的自然要素。
 
