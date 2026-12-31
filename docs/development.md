@@ -2,7 +2,7 @@
 
 ## 环境要求
 
-- Python 3.11+
+- Python 3.11+（CI 统一以 Python 3.12 验证）
 - Docker（仅在验证镜像时需要）
 
 ```bash
