@@ -30,7 +30,7 @@
 - **适配层**：`geodata*.zip` 把规范模型导出为 Immich 可读取的文本目录；
 - **使用层**：命令行、数据镜像与服务端镜像按场景选择，而不是把某一种兼容方式当成唯一入口。
 
-新增消费者时增加适配器或导出器，不改规范层；Immich 用户继续使用兼容导出，两者可以独立演进。完整格式说明见 [数据格式](docs/data-format.md)，决策见 [ADR 0001](docs/adr/0001-immich-output-contract.md)。
+SQLite 字段与 Immich 导出格式见 [数据格式](docs/data-format.md)。
 
 ## 自动更新
 

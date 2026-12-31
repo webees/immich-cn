@@ -39,7 +39,7 @@ BUILD_ONLY = {
 }
 
 #: 参与契约检查的文档（含贡献指南与安全策略，它们同样会引用路径与命令）
-DOC_GLOBS = ("README.md", "docs/*.md", "docs/adr/*.md", "CONTRIBUTING.md", "SECURITY.md", ".github/*.md")
+DOC_GLOBS = ("*.md", "docs/**/*.md", ".github/**/*.md")
 #: 同样会被渲染成 Markdown 的附加文件：Release 说明、Issue 模板、示例注释。
 RENDER_EXTRA_GLOBS = (
     ".github/*.md",
@@ -94,7 +94,12 @@ PROCESS_OR_LEGAL_CLAIMS: dict[str, str] = {
 #: 文档只描述当前状态，不承载版本沿革、迁移过程或非现行名称。
 CURRENT_STATE_FORBIDDEN = ("旧", "历史", "此前", "曾经")
 ISO_DATE = re.compile(r"(?<!\d)20\d{2}-\d{2}-\d{2}(?!\d)")
-ADR_DATE_LINE = re.compile(r"^- 日期：\d{4}-\d{2}-\d{2}$")
+DEVELOPMENT_RECORD_HEADING = re.compile(
+    r"^#{1,6}\s+(?:ADR\b|架构决策|设计决策|关键设计决策|决策(?:背景|内容|原因|记录)|"
+    r"开发(?:日志|过程|记录)|迭代记录|实施过程|变更历程|变异实验|(?:开发|项目)?复盘|"
+    r"architecture decision record|development (?:log|diary))",
+    re.IGNORECASE,
+)
 
 #: 独立性声明的锚点；README 与 licensing 都只保留项目声明，核查细节以 conventions 为唯一事实源。
 INDEPENDENCE_ANCHOR = "本项目按独立实现组织"
@@ -1003,9 +1008,11 @@ def check_current_state_docs(paths: list[Path], errors: list[str]) -> None:
             if phrase in text:
                 errors.append(f"{path} 记录了非当前状态内容：{phrase!r}")
         if path.suffix == ".md":
+            if "adr" in (part.casefold() for part in path.parts[:-1]):
+                errors.append(f"{path} 是开发过程记录目录中的文档")
             for number, line in enumerate(text.splitlines(), start=1):
-                if path.parent.name == "adr" and ADR_DATE_LINE.match(line.strip()):
-                    continue
+                if DEVELOPMENT_RECORD_HEADING.match(line.strip()):
+                    errors.append(f"{path}:{number} 含开发过程记录标题")
                 match = ISO_DATE.search(line)
                 if match:
                     errors.append(

@@ -105,30 +105,23 @@ def test_check_docs_passes_on_repo_copy(repo_copy: Path) -> None:
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_check_docs_rejects_broken_adr_link(repo_copy: Path) -> None:
-    """ADR 也是文档，相对链接失效时必须被机械检查发现。"""
-    adr = repo_copy / "docs" / "adr" / "0001-immich-output-contract.md"
-    mutate(
-        adr,
-        "## 背景说明\n",
-        "## 背景说明\n\n[缺失文档](missing-adr-target.md)\n",
-    )
+def test_check_docs_checks_nested_guides(repo_copy: Path) -> None:
+    directory = repo_copy / "docs" / "guides"
+    directory.mkdir()
+    (directory / "setup.md").write_text("[配置](missing.md)\n", encoding="utf-8")
     result = run_checker(repo_copy, "check_docs.py")
     assert result.returncode == 1
     assert "Markdown 链接目标不存在" in result.stdout
 
 
-def test_check_docs_rejects_dated_evidence_in_adr(repo_copy: Path) -> None:
-    """ADR 只豁免「日期」字段，正文里的日期化实测仍必须被拒绝。"""
-    adr = repo_copy / "docs" / "adr" / "0001-immich-output-contract.md"
-    mutate(
-        adr,
-        "## 背景说明\n",
-        "## 背景说明\n\n2026-10-07实测：某个端点返回了预期结果。\n",
-    )
+@pytest.mark.parametrize(("folder", "heading"), [("adr", "配置"), ("guides", "开发日志"), ("guides", "架构决策记录")])
+def test_check_docs_rejects_development_records(repo_copy: Path, folder: str, heading: str) -> None:
+    directory = repo_copy / "docs" / folder
+    directory.mkdir(exist_ok=True)
+    (directory / "note.md").write_text(f"# {heading}\n", encoding="utf-8")
     result = run_checker(repo_copy, "check_docs.py")
     assert result.returncode == 1
-    assert "日期化历史证据" in result.stdout
+    assert "开发过程记录" in result.stdout
 
 
 def test_check_docs_requires_five_readme_dimensions(repo_copy: Path) -> None:
