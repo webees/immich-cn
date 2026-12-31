@@ -41,6 +41,16 @@ def run_step(tmp_path: Path, script: str, **env: str) -> subprocess.CompletedPro
     )
 
 
+def test_ci_python_check_uses_one_version() -> None:
+    spec = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    job = spec["jobs"]["python"]
+
+    assert "strategy" not in job
+    assert job["name"] == "静态检查与单元测试 (Python 3.12)"
+    setup = next(step for step in job["steps"] if str(step.get("uses", "")).startswith("actions/setup-python@"))
+    assert setup["with"]["python-version"] == "3.12"
+
+
 @pytest.mark.parametrize("target", ["按最终摘要冒烟验证数据镜像", "按最终摘要冒烟验证 Immich 覆盖镜像"])
 def test_smoke_pull_recovers_once(tmp_path: Path, target: str) -> None:
     docker = tmp_path / "docker"

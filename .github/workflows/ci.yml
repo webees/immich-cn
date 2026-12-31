@@ -18,20 +18,16 @@ concurrency:
 
 jobs:
   python:
-    name: 静态检查与单元测试 (Python ${{ matrix.python-version }})
+    name: 静态检查与单元测试 (Python 3.12)
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: "3.12"
           cache: pip
       - name: 安装依赖
         run: |

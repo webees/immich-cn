@@ -38,7 +38,7 @@ GITHUB_TOKEN=$(gh auth token) make quality
 
 脚本为 `scripts/quality_scorecard.py`。它依次真实执行测试与覆盖率、静态检查、文档/工作流/Shell 契约、合成数据构建、制品和入口校验以及 Action pin 校验，并把结构化结果写入忽略提交的 `build/quality/scorecard.json`。任一指标未通过时，命令返回非零退出码。
 
-CI 的 Python 矩阵直接运行同一个评分卡，不再把各项检查拆成可以漂移的独立步骤。`scripts/check_docs.py` 还会校验 Makefile 与评分卡中的覆盖率下限一致，并确认 `ci.yml` 真正调用评分卡。CI 的 Docker 作业继续独立验证审计账本、actionlint、Compose、Nginx、真实镜像构建、运行和镜像尺寸预算；这些环境相关证据不伪装成本地评分卡结果。
+CI 的单一 Python 3.12 作业直接运行同一个评分卡，不再为多个 Python 版本重复执行同一门禁，也不把各项检查拆成可以漂移的独立步骤。`scripts/check_docs.py` 还会校验 Makefile 与评分卡中的覆盖率下限一致，并确认 `ci.yml` 真正调用评分卡。CI 的 Docker 作业继续独立验证审计账本、actionlint、Compose、Nginx、真实镜像构建、运行和镜像尺寸预算；这些环境相关证据不伪装成本地评分卡结果。
 
 ## 非目标与当前边界
 
